@@ -1,27 +1,33 @@
-// src/isUser/screens/MapaScreen.js
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { View, Text, ActivityIndicator, StyleSheet, Platform, Linking, Alert, TouchableOpacity } from 'react-native';
-import MapView, { Marker, Callout, UrlTile } from 'react-native-maps';
+import {
+  View,
+  Text,
+  ActivityIndicator,
+  StyleSheet,
+  Platform,
+  Linking,
+  Alert,
+  Image,
+} from 'react-native';
+import MapView, { Marker, Callout, UrlTile, CalloutSubview } from 'react-native-maps';
 import * as Location from 'expo-location';
 import { subscribeComplejos } from '../../services/complejos';
+import { FontAwesome5, Ionicons } from '@expo/vector-icons';
 
 const norm = (s) => (typeof s === 'string' ? s.trim() : '');
+const PLACEHOLDER = 'https://placehold.co/280x160.png?text=Complejo';
 
-// Extrae { latitude, longitude } desde el campo direccionGeo
-function getLatLng(direccionGeo) {
-  if (!direccionGeo) return null;
-
-  // GeoPoint real { latitude, longitude }
-  if (typeof direccionGeo.latitude === 'number' && typeof direccionGeo.longitude === 'number') {
-    return { latitude: direccionGeo.latitude, longitude: direccionGeo.longitude };
+// Extrae { latitude, longitude } desde GeoPoint (direccionGeo o direccion)
+function getLatLng(geo) {
+  if (!geo) return null;
+  if (typeof geo.latitude === 'number' && typeof geo.longitude === 'number') {
+    return { latitude: geo.latitude, longitude: geo.longitude };
   }
-  // Consola muestra {_lat,_long}
-  if (typeof direccionGeo._lat === 'number' && typeof direccionGeo._long === 'number') {
-    return { latitude: direccionGeo._lat, longitude: direccionGeo._long };
+  if (typeof geo._lat === 'number' && typeof geo._long === 'number') {
+    return { latitude: geo._lat, longitude: geo._long };
   }
-  // Variante {lat,lng}
-  if (typeof direccionGeo.lat === 'number' && typeof direccionGeo.lng === 'number') {
-    return { latitude: direccionGeo.lat, longitude: direccionGeo.lng };
+  if (typeof geo.lat === 'number' && typeof geo.lng === 'number') {
+    return { latitude: geo.lat, longitude: geo.lng };
   }
   return null;
 }
@@ -50,9 +56,10 @@ export default function MapaScreen() {
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState(null);
-
-  // guardamos última ubicación del usuario para "centrarme"
   const [myLoc, setMyLoc] = useState(null);
+
+  // visibilidad por marker: { [id]: boolean }
+  const [openIds, setOpenIds] = useState({}); 
 
   useEffect(() => {
     const unsub = subscribeComplejos(
@@ -68,7 +75,6 @@ export default function MapaScreen() {
     return unsub;
   }, []);
 
-  // pedir permiso y obtener ubicación actual
   useEffect(() => {
     (async () => {
       try {
@@ -78,29 +84,24 @@ export default function MapaScreen() {
           accuracy: Location.Accuracy.Balanced,
         });
         setMyLoc({ latitude: loc.coords.latitude, longitude: loc.coords.longitude });
-      } catch {
-        // ignoramos error, seguimos con default
-      }
+      } catch {}
     })();
   }, []);
 
   const markers = useMemo(() => {
-    const list = (items || [])
+    return (items || [])
       .map((x) => {
-        const coords = getLatLng(x?.direccionGeo ?? x?.direccion); // usa direccionGeo primero
+        const coords = getLatLng(x?.direccionGeo) || getLatLng(x?.direccion);
         if (!coords) return null;
         return {
           id: x.id || `${coords.latitude},${coords.longitude}`,
           coords,
           title: norm(x?.name) || 'Sin nombre',
           subtitle: norm(x?.address || ''),
+          photoUrl: typeof x?.photoUrl === 'string' && x.photoUrl ? x.photoUrl : PLACEHOLDER,
         };
       })
       .filter(Boolean);
-
-    console.log('[MAP] items:', items.length, 'markers:', list.length);
-    if (items[0]) console.log('[MAP] ejemplo direccionGeo:', items[0].direccionGeo);
-    return list;
   }, [items]);
 
   const initialRegion = myLoc
@@ -108,11 +109,22 @@ export default function MapaScreen() {
     : DEFAULT_REGION;
 
   const centerOnMe = () => {
-    if (!mapRef.current || !myLoc) return;
+    if (!mapRef.current) return;
+    const target = myLoc || DEFAULT_REGION;
     mapRef.current.animateToRegion(
-      { ...myLoc, latitudeDelta: 0.05, longitudeDelta: 0.05 },
-      450
+      { ...target, latitudeDelta: 0.05, longitudeDelta: 0.05 },
+      350
     );
+  };
+
+  const handleMarkerPress = (id) => {
+    // abrir instantáneo este callout
+    setOpenIds((prev) => ({ ...prev, [id]: true }));
+  };
+
+  const handleClose = (id) => {
+    // cierre instantáneo (sin fade) quitando el contenido
+    setOpenIds((prev) => ({ ...prev, [id]: false }));
   };
 
   if (loading) {
@@ -143,7 +155,6 @@ export default function MapaScreen() {
         initialRegion={initialRegion}
         showsUserLocation
       >
-        {/* OpenStreetMap tiles */}
         <UrlTile
           urlTemplate="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
           maximumZ={19}
@@ -151,29 +162,65 @@ export default function MapaScreen() {
           zIndex={-1}
         />
 
-        {markers.map((m) => (
-          <Marker key={m.id} coordinate={m.coords} title={m.title} description={m.subtitle}>
-            <Callout onPress={() => openExternalMaps(m.coords.latitude, m.coords.longitude, m.title)}>
-              <View style={{ maxWidth: 220 }}>
-                <Text style={styles.calloutTitle}>{m.title}</Text>
-                {!!m.subtitle && <Text style={styles.calloutSub}>{m.subtitle}</Text>}
-                <Text style={styles.link}>Cómo llegar</Text>
+        {markers.map((m) => {
+          const isOpen = !!openIds[m.id];
+
+          return (
+            <Marker
+              key={m.id}
+              coordinate={m.coords}
+              onPress={() => handleMarkerPress(m.id)}
+              anchor={{ x: 0.5, y: 1 }}
+              calloutAnchor={{ x: 0.5, y: 0 }}
+            >
+              {/* Pin con pelotita */}
+              <View style={styles.pin}>
+                <FontAwesome5 name="futbol" size={16} color="#109842ff" />
               </View>
-            </Callout>
-          </Marker>
-        ))}
+
+              <Callout tooltip>
+                {/* Si no está abierto, renderizo un "nada" mínimo para que desaparezca de golpe */}
+                {!isOpen ? (
+                  <View style={{ width: 1, height: 1 }} />
+                ) : (
+                  <View style={styles.calloutCard}>
+                    {/* X para cierre instantáneo */}
+                    <CalloutSubview onPress={() => handleClose(m.id)} style={styles.calloutClose}>
+                      <Ionicons name="close" size={18} color="#222" />
+                    </CalloutSubview>
+
+                    <Image source={{ uri: m.photoUrl }} style={styles.calloutImage} />
+
+                    <Text style={styles.calloutTitle} numberOfLines={1} ellipsizeMode="tail">
+                      {m.title}
+                    </Text>
+
+                    {!!m.subtitle && (
+                      <Text style={styles.calloutSub} numberOfLines={2} ellipsizeMode="tail">
+                        {m.subtitle}
+                      </Text>
+                    )}
+
+                    {/* SOLO esto abre el mapa */}
+                    <CalloutSubview
+                      onPress={() =>
+                        openExternalMaps(m.coords.latitude, m.coords.longitude, m.title)
+                      }
+                    >
+                      <Text style={styles.link}>Cómo llegar</Text>
+                    </CalloutSubview>
+                  </View>
+                )}
+              </Callout>
+            </Marker>
+          );
+        })}
       </MapView>
 
-      {/* Botón flotante "centrarme" (iOS/Android) */}
-      <TouchableOpacity
-        onPress={centerOnMe}
-        activeOpacity={0.8}
-        style={styles.fab}
-      >
-        <Text style={{ fontWeight: '700' }}>◎</Text>
-      </TouchableOpacity>
+      <View style={styles.fab} onTouchEnd={centerOnMe}>
+        <Ionicons name="locate" size={20} color="#333" />
+      </View>
 
-      {/* Atribución OSM (requerida) */}
       <View style={styles.attribution}>
         <Text style={styles.attributionText}>© OpenStreetMap contributors</Text>
       </View>
@@ -183,21 +230,83 @@ export default function MapaScreen() {
 
 const styles = StyleSheet.create({
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  calloutTitle: { fontWeight: '700', marginBottom: 4 },
-  calloutSub: { color: '#666', marginBottom: 6 },
-  link: { color: '#0a7', fontWeight: '600' },
+
+  pin: {
+    width: 27,
+    height: 27,
+    borderRadius: 17,
+    backgroundColor: '#ffffffff',
+    borderWidth: 2,
+    borderColor: '#109842ff',
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#000',
+    shadowOpacity: 0.25,
+    shadowRadius: 3,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 4,
+  },
+
+  calloutCard: {
+    width: 280,
+    maxWidth: 280,
+    backgroundColor: '#fff',
+    borderRadius: 14,
+    padding: 12,
+    paddingTop: 10,
+    borderWidth: 1,
+    borderColor: '#ddd',
+    shadowColor: '#000',
+    shadowOpacity: 0.2,
+    shadowRadius: 6,
+    shadowOffset: { width: 0, height: 3 },
+    elevation: 4,
+  },
+  calloutClose: {
+    position: 'absolute',
+    top: 8,
+    right: 8,
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+    zIndex: 2,
+  },
+  calloutImage: {
+    width: '100%',
+    height: 120,
+    borderRadius: 10,
+    marginBottom: 10,
+    backgroundColor: '#eee',
+  },
+  calloutTitle: {
+    fontWeight: '800',
+    fontSize: 16,
+    color: '#111',
+    marginRight: 24,
+    marginBottom: 4,
+  },
+  calloutSub: { color: '#666', marginBottom: 10, fontSize: 14, lineHeight: 18 },
+  link: { color: '#0a7', fontWeight: '700', fontSize: 15 },
 
   fab: {
     position: 'absolute',
     right: 16,
-    bottom: 80,
-    backgroundColor: 'white',
+    bottom: 30,
+    width: 44,
+    height: 44,
     borderRadius: 22,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
+    backgroundColor: '#fff',
+    alignItems: 'center',
+    justifyContent: 'center',
     borderWidth: 1,
-    borderColor: '#ddd',
-    elevation: 2,
+    borderColor: '#e3e3e3',
+    shadowColor: '#000',
+    shadowOpacity: 0.18,
+    shadowRadius: 3,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 3,
   },
 
   attribution: {
@@ -211,3 +320,8 @@ const styles = StyleSheet.create({
   },
   attributionText: { fontSize: 10, color: '#333' },
 });
+
+
+
+
+
