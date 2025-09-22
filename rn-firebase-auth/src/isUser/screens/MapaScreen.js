@@ -1,3 +1,4 @@
+// src/isUser/screens/MapaScreen.js
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   View,
@@ -13,6 +14,7 @@ import MapView, { Marker, Callout, UrlTile, CalloutSubview } from 'react-native-
 import * as Location from 'expo-location';
 import { subscribeComplejos } from '../../services/complejos';
 import { FontAwesome5, Ionicons } from '@expo/vector-icons';
+import { useFocusEffect } from '@react-navigation/native'; // 👈 clave para detectar cuando entrás a "Mapa"
 
 const norm = (s) => (typeof s === 'string' ? s.trim() : '');
 const PLACEHOLDER = 'https://placehold.co/280x160.png?text=Complejo';
@@ -59,8 +61,10 @@ export default function MapaScreen() {
   const [myLoc, setMyLoc] = useState(null);
 
   // visibilidad por marker: { [id]: boolean }
-  const [openIds, setOpenIds] = useState({}); 
+  const [openIds, setOpenIds] = useState({});
 
+  // ─────────────────────────────────────────────────────────────
+  // 1) Carga de complejos (igual que tenías)
   useEffect(() => {
     const unsub = subscribeComplejos(
       (rows) => {
@@ -75,18 +79,46 @@ export default function MapaScreen() {
     return unsub;
   }, []);
 
-  useEffect(() => {
-    (async () => {
-      try {
-        const { status } = await Location.requestForegroundPermissionsAsync();
-        if (status !== 'granted') return;
-        const loc = await Location.getCurrentPositionAsync({
-          accuracy: Location.Accuracy.Balanced,
-        });
-        setMyLoc({ latitude: loc.coords.latitude, longitude: loc.coords.longitude });
-      } catch {}
-    })();
-  }, []);
+  // ─────────────────────────────────────────────────────────────
+  // 2) Geolocalizar AUTOMÁTICAMENTE al entrar a la pestaña "Mapa"
+  useFocusEffect(
+    React.useCallback(() => {
+      let cancelled = false;
+
+      (async () => {
+        try {
+          const { status } = await Location.requestForegroundPermissionsAsync();
+          if (status !== 'granted') return;
+
+          const loc = await Location.getCurrentPositionAsync({
+            accuracy: Location.Accuracy.Balanced,
+          });
+          if (cancelled) return;
+
+          const coords = {
+            latitude: loc.coords.latitude,
+            longitude: loc.coords.longitude,
+          };
+          setMyLoc(coords);
+
+          // Centrar suave al entrar
+          if (mapRef.current) {
+            mapRef.current.animateToRegion(
+              { ...coords, latitudeDelta: 0.05, longitudeDelta: 0.05 },
+              350
+            );
+          }
+        } catch {
+          // si falla, no rompemos nada
+        }
+      })();
+
+      return () => {
+        cancelled = true;
+      };
+    }, [])
+  );
+  // ─────────────────────────────────────────────────────────────
 
   const markers = useMemo(() => {
     return (items || [])
@@ -109,12 +141,13 @@ export default function MapaScreen() {
     : DEFAULT_REGION;
 
   const centerOnMe = () => {
-    if (!mapRef.current) return;
     const target = myLoc || DEFAULT_REGION;
-    mapRef.current.animateToRegion(
-      { ...target, latitudeDelta: 0.05, longitudeDelta: 0.05 },
-      350
-    );
+    if (mapRef.current) {
+      mapRef.current.animateToRegion(
+        { ...target, latitudeDelta: 0.05, longitudeDelta: 0.05 },
+        350
+      );
+    }
   };
 
   const handleMarkerPress = (id) => {
@@ -221,9 +254,9 @@ export default function MapaScreen() {
         <Ionicons name="locate" size={20} color="#333" />
       </View>
 
-      <View style={styles.attribution}>
+      {/* <View style={styles.attribution}>
         <Text style={styles.attributionText}>© OpenStreetMap contributors</Text>
-      </View>
+      </View> */}
     </View>
   );
 }
@@ -320,8 +353,3 @@ const styles = StyleSheet.create({
   },
   attributionText: { fontSize: 10, color: '#333' },
 });
-
-
-
-
-
