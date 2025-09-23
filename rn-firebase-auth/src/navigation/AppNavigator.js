@@ -1,60 +1,34 @@
-import React, { useEffect, useState } from 'react';
+// src/navigation/AppNavigator.js
+import React from 'react';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { useAuth } from '../context/AuthProvider';
 import LoginScreen from '../screens/LoginScreen';
 import RegisterScreen from '../screens/RegisterScreen';
-import UserTabs from '../isUser/UserTabs';
+import HomeScreen from '../screens/HomeScreen';
 import AdminNavigator from '../isAdmin/AdminNavigator';
-import { getUserDoc } from '../services/auth';
-import { View, ActivityIndicator } from 'react-native';
+import UserStack from './UserStack'; // <- ESTE
 
-const Stack = createNativeStackNavigator();
+const Root = createNativeStackNavigator();
 
-function RoleRouter() {
-  const { user } = useAuth();
-  const [profile, setProfile] = useState(null);
-  const [loadingProfile, setLoadingProfile] = useState(true);
+export default function AppNavigator() {
+  const { user, profile } = useAuth(); // asumiendo que acá sabés si es admin
 
-  useEffect(() => {
-    let alive = true;
-    (async () => {
-      if (user) {
-        const doc = await getUserDoc(user.uid);
-        if (alive) {
-          setProfile(doc || { isAdmin: false }); // default si no hay doc
-          setLoadingProfile(false);
-        }
-      }
-    })();
-    return () => { alive = false; };
-  }, [user]);
-
-  if (loadingProfile) {
+  // no logueado
+  if (!user) {
     return (
-      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
-        <ActivityIndicator />
-      </View>
+      <Root.Navigator>
+        <Root.Screen name="Home" component={HomeScreen} options={{ headerShown: false }} />
+        <Root.Screen name="Login" component={LoginScreen} />
+        <Root.Screen name="Register" component={RegisterScreen} />
+      </Root.Navigator>
     );
   }
 
-  return profile?.isAdmin ? <AdminNavigator /> : <UserTabs />;
-}
+  // admin
+  if (profile?.isAdmin) {
+    return <AdminNavigator />;
+  }
 
-export default function AppNavigator() {
-  const { user, initializing } = useAuth();
-
-  if (initializing) return null;
-
-  return (
-    <Stack.Navigator screenOptions={{ headerShown: false }}>
-      {user ? (
-        <Stack.Screen name="RoleRouter" component={RoleRouter} />
-      ) : (
-        <>
-          <Stack.Screen name="Login" component={LoginScreen} options={{ headerShown: true, title: 'Ingresar' }} />
-          <Stack.Screen name="Register" component={RegisterScreen} options={{ headerShown: true, title: 'Crear cuenta' }} />
-        </>
-      )}
-    </Stack.Navigator>
-  );
+  // usuario final
+  return <UserStack />;
 }

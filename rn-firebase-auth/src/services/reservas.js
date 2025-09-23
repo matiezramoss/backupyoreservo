@@ -1,41 +1,66 @@
 // src/services/reservas.js
-import { collection, addDoc, getDocs, query, where, serverTimestamp } from 'firebase/firestore';
+import {
+  collection,
+  addDoc,
+  getDocs,
+  getCountFromServer,
+  query,
+  where,
+  serverTimestamp,
+} from 'firebase/firestore';
 import { db } from '../services/firebase';
 
-/**
- * key = "YYYY-MM-DD|tipo|HH:MM" (evita índices compuestos)
- */
+/** key = "YYYY-MM-DD|tipo|HH:MM" (evita índices compuestos) */
 function buildKey({ fecha, tipo, hora }) {
   return `${fecha}|${tipo}|${hora}`;
 }
 
-/**
- * Cuenta reservas existentes para un complejo y un slot exacto.
- * Retorna un número (0,1,2,...).
- */
+/** Cuenta reservas existentes para un complejo y un slot exacto. */
 export async function contarReservas({ complejoId, fecha, tipo, hora }) {
   const key = buildKey({ fecha, tipo, hora });
   const col = collection(db, 'complejos', complejoId, 'reservas');
   const q = query(col, where('key', '==', key));
-  const snap = await getDocs(q);
-  return snap.size;
+  // podés usar getDocs o getCountFromServer; dejo count (menos data transferida)
+  const snap = await getCountFromServer(q);
+  return snap.data().count;
 }
 
-/**
- * Crea una reserva (puede usarse más adelante).
- * Valida antes afuera que haya disponibilidad.
- */
+/** Verifica si hay cupo (totalTipo es la capacidad p/ese tipo). */
+export async function hayDisponibilidad({ complejoId, fecha, tipo, hora, totalTipo }) {
+  const count = await contarReservas({ complejoId, fecha, tipo, hora });
+  return count < (Number(totalTipo) || 0);
+}
+
+/** Crea PRE-reserva (para usar antes del pago). */
+export async function crearPreReserva({ complejoId, fecha, tipo, hora, userId, meta = {} }) {
+  const key = buildKey({ fecha, tipo, hora });
+  const col = collection(db, 'complejos', complejoId, 'reservas');
+  const ref = await addDoc(col, {
+    key,
+    fecha,
+    tipo,
+    hora,
+    userId,
+    estado: 'pending',            // luego se pasa a 'paid' o 'cancelled'
+    createdAt: serverTimestamp(),
+    ...meta,
+  });
+  return ref.id;
+}
+
+/** Crea reserva confirmada (si preferís saltar pre-reserva). */
 export async function crearReserva({ complejoId, fecha, tipo, hora, userId, meta = {} }) {
   const key = buildKey({ fecha, tipo, hora });
   const col = collection(db, 'complejos', complejoId, 'reservas');
-  return addDoc(col, {
+  const ref = await addDoc(col, {
     key,
-    fecha,      // "YYYY-MM-DD"
-    tipo,       // 5|6|7|11
-    hora,       // "HH:MM"
-    userId: userId || null,
-    createdAt: serverTimestamp(),
+    fecha,
+    tipo,
+    hora,
+    userId,
     estado: 'confirmada',
+    createdAt: serverTimestamp(),
     ...meta,
   });
+  return ref.id;
 }
