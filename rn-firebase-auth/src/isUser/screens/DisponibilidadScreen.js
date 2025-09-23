@@ -1,29 +1,26 @@
 // src/isUser/screens/DisponibilidadScreen.js
-import React, { useEffect, useMemo, useState } from 'react';
-import { View, Text, StyleSheet, FlatList, TouchableOpacity, ActivityIndicator } from 'react-native';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  View,
+  Text,
+  StyleSheet,
+  FlatList,
+  TouchableOpacity,
+  ActivityIndicator,
+} from 'react-native';
 import { fetchComplejosActivos } from '../../services/complejos';
 import { contarReservas } from '../../services/reservas';
-import { Calendar, LocaleConfig } from 'react-native-calendars';
 
 const TIPO_OPCIONES = [5, 6, 7, 11];
 
-// ---- Locale español para el calendario ----
-LocaleConfig.locales['es'] = {
-  monthNames: [
-    'Enero','Febrero','Marzo','Abril','Mayo','Junio',
-    'Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'
-  ],
-  monthNamesShort: [
-    'Ene.','Feb.','Mar.','Abr.','May.','Jun.',
-    'Jul.','Ago.','Sep.','Oct.','Nov.','Dic.'
-  ],
-  dayNames: [
-    'Domingo','Lunes','Martes','Miércoles','Jueves','Viernes','Sábado'
-  ],
-  dayNamesShort: ['Do.','Lu.','Ma.','Mi.','Ju.','Vi.','Sa.'],
-  today: 'Hoy'
-};
-LocaleConfig.defaultLocale = 'es';
+// ---- Constantes de idioma ----
+const MONTHS_ES = [
+  'Enero','Febrero','Marzo','Abril','Mayo','Junio',
+  'Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'
+];
+const DAYS_ES = [
+  'Domingo','Lunes','Martes','Miércoles','Jueves','Viernes','Sábado'
+];
 
 // util: hoy en formato YYYY-MM-DD
 function todayStr() {
@@ -34,8 +31,59 @@ function todayStr() {
   return `${y}-${m}-${dd}`;
 }
 
-// util
-const uniqSorted = (arr) => Array.from(new Set(arr)).sort();
+// util: array de días a partir de hoy
+function getNextDays(n = 14) {
+  const arr = [];
+  const today = new Date();
+  for (let i = 0; i < n; i++) {
+    const d = new Date(today);
+    d.setDate(d.getDate() + i);
+    arr.push({
+      key: d.toISOString().split('T')[0], // YYYY-MM-DD
+      date: d,
+      dayName: DAYS_ES[d.getDay()],
+      dayNum: d.getDate(),
+      monthName: MONTHS_ES[d.getMonth()],
+      isToday: i === 0,
+    });
+  }
+  return arr;
+}
+
+// util: orden ascendente de horas
+const uniqSorted = (arr) =>
+  Array.from(new Set(arr)).sort((a, b) => {
+    const [ha, ma = 0] = a.split(':').map(Number);
+    const [hb, mb = 0] = b.split(':').map(Number);
+    return ha === hb ? ma - mb : ha - hb;
+  });
+
+// helper para sacar el mes desde la fecha seleccionada (YYYY-MM-DD)
+const monthFromDateStr = (dateStr) => {
+  const d = new Date(dateStr);
+  return MONTHS_ES[d.getMonth()];
+};
+
+// ---- Item visual para un día del carrusel ----
+function DayItem({ item, selected, onPress }) {
+  return (
+    <TouchableOpacity
+      onPress={() => onPress(item)}
+      style={[styles.dayCard, selected && styles.dayCardActive]}
+      activeOpacity={0.9}
+    >
+      <Text style={[styles.dayMonth, selected && styles.dayMonthActive]}>
+        {item.dayName}
+      </Text>
+
+      <Text style={[styles.dayNumber, selected && styles.dayNumberActive]}>
+        {String(item.dayNum).padStart(2, '0')}
+      </Text>
+
+      {item.isToday && !selected && <Text style={styles.hoyPill}>Hoy</Text>}
+    </TouchableOpacity>
+  );
+}
 
 export default function DisponibilidadScreen() {
   const [tipo, setTipo] = useState(null);
@@ -48,7 +96,30 @@ export default function DisponibilidadScreen() {
   const [horasOpciones, setHorasOpciones] = useState([]);
   const [resultados, setResultados] = useState([]);
 
-  // Prefetch complejos para armar horas por tipo
+  // ✅ Memo del carrusel y ref para controlar el scroll
+  const diasMemo = useMemo(() => getNextDays(14), []);
+  const daysRef = useRef(null);
+
+  // Al cambiar la fecha, recentrar el carrusel sobre el ítem seleccionado
+  useEffect(() => {
+    const index = diasMemo.findIndex((d) => d.key === fecha);
+    if (index >= 0 && daysRef.current?.scrollToIndex) {
+      // esperar al frame siguiente para evitar conflictos con remounts
+      requestAnimationFrame(() => {
+        try {
+          daysRef.current.scrollToIndex({
+            index,
+            animated: true,
+            viewPosition: 0.3, // ~30% desde la izquierda
+          });
+        } catch (_) {
+          // si aún no midió, un fallback sincrónico
+        }
+      });
+    }
+  }, [fecha, diasMemo]);
+
+  // Prefetch complejos
   useEffect(() => {
     (async () => {
       const rows = await fetchComplejosActivos();
@@ -56,7 +127,7 @@ export default function DisponibilidadScreen() {
     })();
   }, []);
 
-  // Recalcular horas cuando cambia el tipo o los complejos
+  // Recalcular horas cuando cambia el tipo
   useEffect(() => {
     if (!tipo) {
       setHorasOpciones([]);
@@ -83,7 +154,7 @@ export default function DisponibilidadScreen() {
 
   const puedeBuscar = useMemo(() => !!tipo && !!fecha && !!hora, [tipo, fecha, hora]);
 
-  // Ejecutar búsqueda automáticamente cuando hay tipo+fecha+hora
+  // Ejecutar búsqueda automáticamente
   useEffect(() => {
     let cancelled = false;
 
@@ -138,101 +209,112 @@ export default function DisponibilidadScreen() {
     }
 
     run();
-    return () => { cancelled = true; };
+    return () => {
+      cancelled = true;
+    };
   }, [puedeBuscar, tipo, fecha, hora, complejos]);
 
   // ---------- UI helpers ----------
-  const Header = () => (
-    <View>
-      <Text style={styles.title}>Buscar disponibilidad</Text>
+  const Header = () => {
+    const monthLabel = monthFromDateStr(fecha);
 
-      {/* Tipo (chips toggleables) */}
-      <Text style={styles.label}>Tipo de cancha</Text>
-      <View style={styles.row}>
-        {TIPO_OPCIONES.map((t) => {
-          const active = tipo === t;
-          return (
-            <TouchableOpacity
-              key={t}
-              onPress={() => setTipo((prev) => (prev === t ? null : t))}
-              style={[styles.chip, active && styles.chipActive]}
-            >
-              <Text style={[styles.chipText, active && styles.chipTextActive]}>{t}</Text>
-            </TouchableOpacity>
-          );
-        })}
-      </View>
+    return (
+      <View>
+        <Text style={styles.title}>Buscar disponibilidad</Text>
 
-      {/* Calendario (desde hoy en adelante) */}
-      <Text style={[styles.label, { marginTop: 6 }]}>Fecha</Text>
-      <Calendar
-        style={styles.calendar}
-        onDayPress={(day) => {
-          setFecha(day.dateString);
-        }}
-        markedDates={{
-          [fecha]: {
-            selected: true,
-            selectedColor: '#0a7',
-            selectedTextColor: '#fff',
-          },
-        }}
-        minDate={todayStr()}
-        enableSwipeMonths
-        hideExtraDays
-        firstDay={1}
-      />
+        {/* Tipo (chips toggleables) */}
+        <Text style={styles.label}>Tipo de cancha</Text>
+        <View style={styles.row}>
+          {TIPO_OPCIONES.map((t) => {
+            const active = tipo === t;
+            return (
+              <TouchableOpacity
+                key={t}
+                onPress={() => setTipo((prev) => (prev === t ? null : t))}
+                style={[styles.chip, active && styles.chipActive]}
+              >
+                <Text style={[styles.chipText, active && styles.chipTextActive]}>{t}</Text>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
 
-      {/* Horas (chips toggleables) */}
-      <Text style={[styles.label, { marginTop: 12 }]}>Hora</Text>
-      <View style={[styles.row, { flexWrap: 'wrap' }]}>
-        {horasOpciones.map((h) => {
-          const active = hora === h;
-          return (
-            <TouchableOpacity
-              key={h}
-              onPress={() => setHora((prev) => (prev === h ? '' : h))}
-              style={[styles.chip, active && styles.chipActive, { marginBottom: 8 }]}
-            >
-              <Text style={[styles.chipText, active && styles.chipTextActive]}>{h}</Text>
-            </TouchableOpacity>
-          );
-        })}
-        {horasOpciones.length === 0 && (
-          <Text style={{ color: '#666' }}>Elegí un tipo para ver los horarios.</Text>
+        {/* Carrusel horizontal de días */}
+        <Text style={[styles.label, { marginTop: 6 }]}>{`Fecha — ${monthLabel}`}</Text>
+        <FlatList
+          ref={daysRef}
+          horizontal
+          data={diasMemo}                  // estable
+          keyExtractor={(it) => it.key}
+          renderItem={({ item }) => (
+            <DayItem
+              item={item}
+              selected={fecha === item.key}
+              onPress={(day) => setFecha(day.key)}
+            />
+          )}
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={{ gap: 8, paddingVertical: 8 }}
+          // ayuda a scrollToIndex a calcular offsets sin medir
+          getItemLayout={(_, index) => ({
+            length: 80,                // alto/alto no importa, usamos ancho aprox.
+            offset: (80 + 8) * index,  // width(≈70) + gap(8) ≈ 78/80
+            index,
+          })}
+          initialNumToRender={14}
+        />
+
+        {/* Horas (chips toggleables) */}
+        <Text style={[styles.label, { marginTop: 12 }]}>Hora</Text>
+        <View style={[styles.row, { flexWrap: 'wrap' }]}>
+          {horasOpciones.map((h) => {
+            const active = hora === h;
+            return (
+              <TouchableOpacity
+                key={h}
+                onPress={() => setHora((prev) => (prev === h ? '' : h))}
+                style={[styles.chip, active && styles.chipActive, { marginBottom: 8 }]}
+              >
+                <Text style={[styles.chipText, active && styles.chipTextActive]}>{h}</Text>
+              </TouchableOpacity>
+            );
+          })}
+          {horasOpciones.length === 0 && (
+            <Text style={{ color: '#666' }}>Elegí un tipo para ver los horarios.</Text>
+          )}
+        </View>
+
+        {/* Estado de carga / errores */}
+        {loading && (
+          <View style={styles.centerMsg}>
+            <ActivityIndicator />
+            <Text style={{ marginTop: 6, color: '#666' }}>Buscando…</Text>
+          </View>
+        )}
+        {!!err && (
+          <View style={styles.centerMsg}>
+            <Text style={{ color: '#B00020', textAlign: 'center' }}>
+              {String(err?.message || err)}
+            </Text>
+          </View>
+        )}
+        {!loading && resultados.length === 0 && puedeBuscar && (
+          <View style={styles.centerMsg}>
+            <Text style={{ color: '#666', textAlign: 'center' }}>
+              Sin resultados para tu búsqueda.
+            </Text>
+          </View>
+        )}
+        {!puedeBuscar && (
+          <View style={styles.centerMsg}>
+            <Text style={{ color: '#666', textAlign: 'center' }}>
+              Completá tipo, fecha y hora para ver disponibilidad.
+            </Text>
+          </View>
         )}
       </View>
-
-      {/* Estado de carga / errores */}
-      {loading && (
-        <View style={styles.centerMsg}>
-          <ActivityIndicator />
-          <Text style={{ marginTop: 6, color: '#666' }}>Buscando…</Text>
-        </View>
-      )}
-      {!!err && (
-        <View style={styles.centerMsg}>
-          <Text style={{ color: '#B00020', textAlign: 'center' }}>
-            {String(err?.message || err)}
-          </Text>
-        </View>
-      )}
-      {!loading && resultados.length === 0 && puedeBuscar && (
-        <View style={styles.centerMsg}>
-          <Text style={{ color: '#666', textAlign: 'center' }}>
-            Sin resultados para tu búsqueda.
-          </Text>
-        </View>
-      )}
-      {!puedeBuscar && (
-        <View style={styles.centerMsg}>
-          <Text style={{ color: '#666', textAlign: 'center' }}>
-            Completá tipo, fecha y hora para ver disponibilidad.
-          </Text>
-        </View>
-      )}
-    </View>
-  );
+    );
+  };
 
   const renderItem = ({ item }) => {
     const disponible = item.disponibles > 0;
@@ -280,11 +362,30 @@ const styles = StyleSheet.create({
   chipText: { fontWeight: '700', color: '#333' },
   chipTextActive: { color: '#fff' },
 
-  calendar: {
+  dayCard: {
+    width: 70,
+    height: 80,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#eee',
-    marginBottom: 8,
+    borderColor: '#ddd',
+    backgroundColor: '#fff',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  dayCardActive: {
+    backgroundColor: '#0a7',
+    borderColor: '#0a7',
+  },
+  dayMonth: { fontSize: 13, color: '#333', marginBottom: 4 },
+  dayMonthActive: { color: '#fff' },
+  dayNumber: { fontSize: 20, fontWeight: '800', color: '#333' },
+  dayNumberActive: { color: '#fff' },
+  hoyPill: {
+    position: 'absolute',
+    bottom: 4,
+    fontSize: 10,
+    color: '#0a7',
+    fontWeight: '700',
   },
 
   centerMsg: { alignItems: 'center', justifyContent: 'center', marginTop: 10 },
