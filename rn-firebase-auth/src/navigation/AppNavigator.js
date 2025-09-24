@@ -2,23 +2,42 @@
 import React from 'react';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { useAuth } from '../context/AuthProvider';
+
 import LoginScreen from '../screens/LoginScreen';
 import RegisterScreen from '../screens/RegisterScreen';
+import ResetPasswordScreen from '../screens/ResetPasswordScreen';
 import HomeScreen from '../screens/HomeScreen';
+
+import AdminNavigator from '../isAdmin/AdminNavigator';
 import UserStack from './UserStack';
 
 const Root = createNativeStackNavigator();
 
 export default function AppNavigator() {
-  const { user, initializing } = useAuth();
-  if (initializing) return null; // opcional: splash
+  const { user, profile, initializing } = useAuth();
 
-  // 👇 NO logueado: arrancamos en Login por defecto
+  // mientras resuelve auth (evita renders intermedios)
+  if (initializing) return null;
+
+  // No logueado → stack de auth
   if (!user) {
     return (
       <Root.Navigator initialRouteName="Login">
-        <Root.Screen name="Login" component={LoginScreen} />
-        <Root.Screen name="Register" component={RegisterScreen} />
+        <Root.Screen
+          name="Login"
+          component={LoginScreen}
+          options={{ headerTitle: 'Login' }}
+        />
+        <Root.Screen
+          name="Register"
+          component={RegisterScreen}
+          options={{ headerTitle: 'Register' }}
+        />
+        <Root.Screen
+          name="ResetPassword"
+          component={ResetPasswordScreen}
+          options={{ headerTitle: 'Recuperar contraseña' }}
+        />
         <Root.Screen
           name="Home"
           component={HomeScreen}
@@ -28,6 +47,11 @@ export default function AppNavigator() {
     );
   }
 
-  // Logueado: tabs + resto
+  // Admin
+  if (profile?.isAdmin) {
+    return <AdminNavigator />;
+  }
+
+  // Usuario final
   return <UserStack />;
 }
