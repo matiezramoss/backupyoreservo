@@ -1,92 +1,127 @@
-// src/screens/RegisterScreen.js
 import React, { useState } from 'react';
-import { View, Text, Alert, TouchableOpacity } from 'react-native';
-import FormTextInput from '../components/FormTextInput';
+import { View, Text, TextInput, StyleSheet, Alert } from 'react-native';
 import PrimaryButton from '../components/PrimaryButton';
 import { signUp, getAuthErrorMessage } from '../services/auth';
 
-export default function RegisterScreen({ navigation }) {
+export default function RegisterScreen() {
   const [firstName, setFirstName] = useState('');
-  const [lastName, setLastName] = useState('');
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [confirmPassword, setConfirmPassword] = useState('');
-  const [loading, setLoading] = useState(false);
+  const [lastName,  setLastName]  = useState('');
+  const [email,     setEmail]     = useState('');
+  const [pass,      setPass]      = useState('');
+  const [pass2,     setPass2]     = useState('');
+  const [loading,   setLoading]   = useState(false);
 
-  const handleRegister = async () => {
-    if (password !== confirmPassword) {
-      Alert.alert('Error', 'Las contraseñas no coinciden.');
+  const onSubmit = async () => {
+    const displayName = `${firstName.trim()} ${lastName.trim()}`.trim();
+
+    if (!firstName.trim() || !lastName.trim() || !email.trim() || !pass) {
+      Alert.alert('Faltan datos', 'Completá nombre, apellido, email y contraseña.');
+      return;
+    }
+    if (pass !== pass2) {
+      Alert.alert('Atención', 'Las contraseñas no coinciden.');
       return;
     }
 
     try {
       setLoading(true);
-      const displayName = `${firstName.trim()} ${lastName.trim()}`;
-      await signUp({ email, password, displayName });
-      // AuthProvider redirige a Home
+      await signUp({ email: email.trim(), password: pass, displayName });
+      Alert.alert('Usuario creado', '¡Tu cuenta fue creada correctamente!');
+      // onAuthStateChanged en AuthProvider te lleva a las tabs solo.
     } catch (e) {
-      Alert.alert('Error al crear cuenta', getAuthErrorMessage(e));
+      Alert.alert('Error', getAuthErrorMessage(e));
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <View style={{ flex: 1, padding: 20, justifyContent: 'center' }}>
-      <Text style={{ fontSize: 22, fontWeight: '800', marginBottom: 16 }}>Crear cuenta</Text>
+    <View style={styles.container}>
+      <Text style={styles.title}>Crear cuenta</Text>
 
-      <FormTextInput
-        label="Nombre"
-        placeholder="Tu nombre"
+      <Text style={styles.label}>Nombre</Text>
+      <TextInput
         value={firstName}
         onChangeText={setFirstName}
+        placeholder="Tu nombre"
+        style={styles.input}
         autoCapitalize="words"
+        autoCorrect={false}
       />
 
-      <FormTextInput
-        label="Apellido"
-        placeholder="Tu apellido"
+      <Text style={styles.label}>Apellido</Text>
+      <TextInput
         value={lastName}
         onChangeText={setLastName}
+        placeholder="Tu apellido"
+        style={styles.input}
         autoCapitalize="words"
+        autoCorrect={false}
       />
 
-      <FormTextInput
-        label="Email"
-        placeholder="tucorreo@email.com"
+      <Text style={styles.label}>Email</Text>
+      <TextInput
         value={email}
         onChangeText={setEmail}
+        placeholder="tu@email.com"
+        style={styles.input}
         keyboardType="email-address"
         autoCapitalize="none"
+        autoCorrect={false}
+        spellCheck={false}
+        textContentType="emailAddress"
+        autoComplete="email"
       />
 
-      <FormTextInput
-        label="Contraseña"
+      <Text style={styles.label}>Contraseña</Text>
+      <TextInput
+        value={pass}
+        onChangeText={setPass}
         placeholder="••••••••"
-        value={password}
-        onChangeText={setPassword}
+        style={styles.input}
         secureTextEntry
         autoCapitalize="none"
+        autoCorrect={false}
+        spellCheck={false}
+        // 👇 evita “strong password” y el fondo amarillo en iOS
+        textContentType="oneTimeCode"
+        autoComplete="off"
       />
 
-      <FormTextInput
-        label="Confirmar contraseña"
-        placeholder="Repite la contraseña"
-        value={confirmPassword}
-        onChangeText={setConfirmPassword}
+      <Text style={styles.label}>Repetir contraseña</Text>
+      <TextInput
+        value={pass2}
+        onChangeText={setPass2}
+        placeholder="••••••••"
+        style={styles.input}
         secureTextEntry
         autoCapitalize="none"
+        autoCorrect={false}
+        spellCheck={false}
+        textContentType="oneTimeCode"
+        autoComplete="off"
       />
 
       <PrimaryButton
-        title={loading ? 'Creando...' : 'Registrarme'}
-        onPress={handleRegister}
+        title={loading ? 'Creando…' : 'Crear cuenta'}
+        onPress={onSubmit}
         disabled={loading}
+        style={{ marginTop: 12 }}
       />
-
-      <TouchableOpacity onPress={() => navigation.replace('Login')} style={{ marginTop: 12 }}>
-        <Text style={{ textAlign: 'center' }}>¿Ya tienes cuenta? Inicia sesión</Text>
-      </TouchableOpacity>
     </View>
   );
 }
+
+const styles = StyleSheet.create({
+  container: { flex: 1, padding: 16 },
+  title: { fontSize: 24, fontWeight: '800', marginBottom: 16 },
+  label: { fontWeight: '600', marginTop: 10, marginBottom: 6 },
+  input: {
+    backgroundColor: '#fff',
+    borderWidth: 1,
+    borderColor: '#e3e3e3',
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 12,
+  },
+});
