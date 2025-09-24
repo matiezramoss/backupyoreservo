@@ -65,12 +65,18 @@ export default function ComplejosScreen({ navigation }) {
             returnKeyType="search"
             style={styles.searchInput}
             clearButtonMode="while-editing"
+            marginBottom={10}
           />
         ) : (
           <Text style={styles.headerTitle}>Complejos</Text>
         ),
     });
   }, [navigation, searchOpen, query]);
+
+  // 🔁 Al cerrar el buscador, limpiar el filtro para ver todos los complejos
+  useEffect(() => {
+    if (!searchOpen && query) setQuery('');
+  }, [searchOpen]); // intencionalmente no dependemos de query
 
   // Filtrado por nombre (igual “normalizado”)
   const filtered = useMemo(() => {

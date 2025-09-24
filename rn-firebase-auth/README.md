@@ -1,6 +1,58 @@
 TENGO QUE SI O SI AGREGAR EL CAMPO 'ACTIVE' PARA APARECER O DESAPARECER COMPLEJOS, SI O SI
 
 
+rules de firebase para que todo funcione bien 
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    // ---------- USERS ----------
+    match /users/{uid} {
+      allow create: if isSignedIn()
+        && request.auth.uid == uid
+        && (request.resource.data.isAdmin == false || !('isAdmin' in request.resource.data));
+      allow read: if isSignedIn() && request.auth.uid == uid;
+      allow update: if isSignedIn()
+        && request.auth.uid == uid
+        && request.resource.data.isAdmin == resource.data.isAdmin;
+      allow delete: if isSignedIn() && request.auth.uid == uid;
+    }
+
+    // ---------- COMPLEJOS ----------
+    match /complejos/{complexId} {
+      // Lectura de complejos: requiere login
+      allow read: if isSignedIn();
+      // Sin escrituras directas a complejos
+      allow create, update, delete: if false;
+
+      // ----- SUBCOLECCIÓN: RESERVAS -----
+      match /reservas/{reservaId} {
+        // Leer reservas para contar disponibilidad
+        allow read: if isSignedIn();
+
+        // Crear reservas (pre o confirmadas)
+        allow create: if isSignedIn()
+          && request.resource.data.keys().hasAll(['key','fecha','tipo','hora','userId','estado'])
+          && request.resource.data.key is string
+          && request.resource.data.fecha is string
+          && request.resource.data.hora is string
+          && request.resource.data.tipo is int
+          && request.resource.data.tipo in [5, 6, 7, 11]
+          && request.resource.data.userId == request.auth.uid
+          && request.resource.data.estado in ['pending','confirmada'];
+
+        // Bloqueamos updates/deletes desde cliente por ahora
+        allow update, delete: if false;
+      }
+    }
+  }
+}
+
+
 
 
 
