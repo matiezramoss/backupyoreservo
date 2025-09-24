@@ -15,11 +15,8 @@ const Root = createNativeStackNavigator();
 
 export default function AppNavigator() {
   const { user, profile, initializing } = useAuth();
-
-  // mientras resuelve auth (evita renders intermedios)
   if (initializing) return null;
 
-  // No logueado → stack de auth
   if (!user) {
     return (
       <Root.Navigator initialRouteName="Login">
@@ -31,12 +28,22 @@ export default function AppNavigator() {
         <Root.Screen
           name="Register"
           component={RegisterScreen}
-          options={{ headerTitle: 'Register' }}
+          options={{
+            headerTitle: 'Register',
+            headerBackVisible: false,
+            headerLeft: () => null,
+            gestureEnabled: false,      // 👈 sin gesto back
+          }}
         />
         <Root.Screen
           name="ResetPassword"
           component={ResetPasswordScreen}
-          options={{ headerTitle: 'Recuperar contraseña' }}
+          options={{
+            headerTitle: 'Recuperar contraseña',
+            headerBackVisible: false,
+            headerLeft: () => null,
+            gestureEnabled: false,      // 👈 opcional: también sin back
+          }}
         />
         <Root.Screen
           name="Home"
@@ -47,11 +54,6 @@ export default function AppNavigator() {
     );
   }
 
-  // Admin
-  if (profile?.isAdmin) {
-    return <AdminNavigator />;
-  }
-
-  // Usuario final
+  if (profile?.isAdmin) return <AdminNavigator />;
   return <UserStack />;
 }
