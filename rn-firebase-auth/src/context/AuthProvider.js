@@ -1,23 +1,36 @@
+// src/context/AuthProvider.js
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { onAuthStateChanged } from 'firebase/auth';
 import { auth } from '../services/firebase';
+import { getUserDoc } from '../services/auth';
 
-const AuthContext = createContext({ user: null, initializing: true });
+const AuthContext = createContext({ user: null, profile: null, initializing: true });
 
 export default function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
+  const [profile, setProfile] = useState(null);
   const [initializing, setInitializing] = useState(true);
 
   useEffect(() => {
-    const unsub = onAuthStateChanged(auth, (u) => {
+    const unsub = onAuthStateChanged(auth, async (u) => {
       setUser(u);
-      if (initializing) setInitializing(false);
+      if (u) {
+        try {
+          const doc = await getUserDoc(u.uid);
+          setProfile(doc || null);
+        } catch {
+          setProfile(null);
+        }
+      } else {
+        setProfile(null);
+      }
+      setInitializing(false);
     });
     return unsub;
-  }, [initializing]);
+  }, []);
 
   return (
-    <AuthContext.Provider value={{ user, initializing }}>
+    <AuthContext.Provider value={{ user, profile, initializing }}>
       {children}
     </AuthContext.Provider>
   );

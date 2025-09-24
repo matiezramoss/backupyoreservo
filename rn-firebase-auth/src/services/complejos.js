@@ -2,13 +2,18 @@
 import { collection, getDocs, onSnapshot, query } from 'firebase/firestore';
 import { db } from '../services/firebase';
 
-/**
- * Normaliza un doc de /complejos
- */
+// Normaliza distintos nombres posibles en la BDD
+function pickPrice(data) {
+  if (typeof data.price === 'string') return data.price;
+  if (typeof data.precio === 'string') return data.precio;
+  if (typeof data.costo === 'string') return data.costo;
+  return '';
+}
+
+/** Normaliza un doc de /complejos */
 function normalizeComplejo(d, withActiveFilter = true) {
   const data = d.data() || {};
   const isActive = data.isActive === true;
-
   if (withActiveFilter && !isActive) return null;
 
   const direccionGeo = data.direccion ?? null;
@@ -18,7 +23,7 @@ function normalizeComplejo(d, withActiveFilter = true) {
   else if (typeof data.direccion === 'string') address = data.direccion;
   else if (typeof data.direccionLabel === 'string') address = data.direccionLabel;
 
-  // Tipos y mapa de canchas
+  // Tipos
   let tipos = [];
   if (Array.isArray(data.tipos)) {
     tipos = data.tipos;
@@ -30,8 +35,6 @@ function normalizeComplejo(d, withActiveFilter = true) {
   }
 
   const canchas = data.canchas && typeof data.canchas === 'object' ? data.canchas : {};
-
-  // Horarios base por tipo (string[] "HH:MM")
   const horariosBase =
     data.horariosBase && typeof data.horariosBase === 'object' ? data.horariosBase : {};
 
@@ -44,38 +47,29 @@ function normalizeComplejo(d, withActiveFilter = true) {
     phone: typeof data.phone === 'string' ? data.phone : '',
     photoUrl: typeof data.photoUrl === 'string' ? data.photoUrl : '',
     tipos,
-    canchas,       // {5:4, 7:2, ...}
-    horariosBase,  // { "5": ["08:00","09:00",...], "7": [...] }
+    canchas,
+    horariosBase,
+    price: pickPrice(data), // 👈 vuelve el precio
   };
 }
 
-/**
- * Suscripción a /complejos (solo activos)
- */
+/** Suscripción */
 export function subscribeComplejos(cb, onError) {
   const q = query(collection(db, 'complejos'));
   return onSnapshot(
     q,
     (snap) => {
-      const rows = snap.docs
-        .map((d) => normalizeComplejo(d, true))
-        .filter(Boolean);
-      console.log('[SERV] complejos activos (sub):', rows.length);
+      const rows = snap.docs.map((d) => normalizeComplejo(d, true)).filter(Boolean);
       cb(rows);
     },
     (e) => onError?.(e)
   );
 }
 
-/**
- * One-shot: obtiene todos los complejos activos (para búsquedas)
- */
+/** One-shot */
 export async function fetchComplejosActivos() {
   const q = query(collection(db, 'complejos'));
   const snap = await getDocs(q);
-  const rows = snap.docs
-    .map((d) => normalizeComplejo(d, true))
-    .filter(Boolean);
-  console.log('[SERV] complejos activos (fetch):', rows.length);
+  const rows = snap.docs.map((d) => normalizeComplejo(d, true)).filter(Boolean);
   return rows;
 }

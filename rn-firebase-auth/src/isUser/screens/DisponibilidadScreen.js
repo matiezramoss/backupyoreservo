@@ -8,17 +8,24 @@ import { fetchComplejosActivos } from '../../services/complejos';
 import { contarReservas } from '../../services/reservas';
 
 const TIPO_OPCIONES = [5, 6, 7, 11];
-
 const MONTHS_ES = ['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
-const DAYS_ES = ['Domingo','Lunes','Martes','Miércoles','Jueves','Viernes','Sábado'];
+const DAYS_ES   = ['Domingo','Lunes','Martes','Miércoles','Jueves','Viernes','Sábado'];
 
-function todayStr() {
+// YYYY-MM-DD de hoy
+const todayStr = () => {
   const d = new Date();
   const y = d.getFullYear();
   const m = String(d.getMonth() + 1).padStart(2, '0');
   const dd = String(d.getDate()).padStart(2, '0');
   return `${y}-${m}-${dd}`;
-}
+};
+
+// 👇 Parseo **local** para evitar corrimiento por zona horaria
+const parseYmd = (ymd) => {
+  const [y, m, d] = (ymd || todayStr()).split('-').map(Number);
+  return new Date(y, (m || 1) - 1, d || 1);
+};
+
 function getNextDays(n = 14) {
   const arr = [];
   const today = new Date();
@@ -26,7 +33,7 @@ function getNextDays(n = 14) {
     const d = new Date(today);
     d.setDate(d.getDate() + i);
     arr.push({
-      key: d.toISOString().split('T')[0],
+      key: d.toISOString().split('T')[0], // YYYY-MM-DD
       date: d,
       dayName: DAYS_ES[d.getDay()],
       dayNum: d.getDate(),
@@ -36,13 +43,13 @@ function getNextDays(n = 14) {
   }
   return arr;
 }
+
 const uniqSorted = (arr) =>
   Array.from(new Set(arr)).sort((a, b) => {
     const [ha, ma = 0] = a.split(':').map(Number);
     const [hb, mb = 0] = b.split(':').map(Number);
     return ha === hb ? ma - mb : ha - hb;
   });
-const monthFromDateStr = (dateStr) => MONTHS_ES[new Date(dateStr).getMonth()];
 
 function DayItem({ item, selected, onPress }) {
   return (
@@ -63,9 +70,9 @@ function DayItem({ item, selected, onPress }) {
 export default function DisponibilidadScreen() {
   const navigation = useNavigation();
 
-  const [tipo, setTipo] = useState(null);
+  const [tipo, setTipo]   = useState(null);
   const [fecha, setFecha] = useState(todayStr());
-  const [hora, setHora] = useState('');
+  const [hora, setHora]   = useState('');
   const [loading, setLoading] = useState(false);
   const [err, setErr] = useState(null);
 
@@ -73,10 +80,11 @@ export default function DisponibilidadScreen() {
   const [horasOpciones, setHorasOpciones] = useState([]);
   const [resultados, setResultados] = useState([]);
 
+  // controla colapso del carrusel
+  const [daysCollapsed, setDaysCollapsed] = useState(false);
+
   const diasMemo = useMemo(() => getNextDays(14), []);
   const daysRef = useRef(null);
-
-  // No re-centro el carrusel para evitar “salto” al inicio
 
   useEffect(() => {
     (async () => {
@@ -122,6 +130,7 @@ export default function DisponibilidadScreen() {
               address: c.address || '—',
               phone: c.phone || '',
               photoUrl: c.photoUrl || '',
+              price: c.price || '',        // 👈 precio de la BDD para la tarjeta/checkout
               disponibles,
               totalTipo,
             };
@@ -138,96 +147,131 @@ export default function DisponibilidadScreen() {
     return () => { cancelled = true; };
   }, [puedeBuscar, tipo, fecha, hora, complejos]);
 
-  const Header = () => {
-    const monthLabel = monthFromDateStr(fecha);
-    return (
-      <View>
-        <Text style={styles.title}>Buscar disponibilidad</Text>
+  // Mes siempre desde la fecha **parseada local**
+  const monthLabel = MONTHS_ES[parseYmd(fecha).getMonth()];
 
-        <Text style={styles.label}>Tipo de cancha</Text>
-        <View style={styles.row}>
-          {TIPO_OPCIONES.map((t) => {
-            const active = tipo === t;
-            return (
-              <TouchableOpacity
-                key={t}
-                onPress={() => setTipo((prev) => (prev === t ? null : t))}
-                style={[styles.chip, active && styles.chipActive]}
-              >
-                <Text style={[styles.chipText, active && styles.chipTextActive]}>{t}</Text>
-              </TouchableOpacity>
-            );
-          })}
-        </View>
+  const onSelectDay = (day) => {
+    if (day.key === fecha) {
+      setDaysCollapsed((p) => !p); // toggle si toco el mismo
+    } else {
+      setFecha(day.key);
+      setDaysCollapsed(true);      // colapsa siempre al elegir
+    }
+  };
 
-        <Text style={[styles.label, { marginTop: 6 }]}>{`Fecha — ${monthLabel}`}</Text>
-        <FlatList
-          ref={daysRef}
-          horizontal
-          data={diasMemo}
-          keyExtractor={(it) => it.key}
-          renderItem={({ item }) => (
-            <DayItem item={item} selected={fecha === item.key} onPress={(day) => setFecha(day.key)} />
-          )}
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={{ gap: 8, paddingVertical: 8 }}
-        />
+  const Header = () => (
+    <View>
+      <Text style={styles.title}>Buscar disponibilidad</Text>
 
-        <Text style={[styles.label, { marginTop: 12 }]}>Hora</Text>
-        <View style={[styles.row, { flexWrap: 'wrap' }]}>
-          {horasOpciones.map((h) => {
-            const active = hora === h;
-            return (
-              <TouchableOpacity
-                key={h}
-                onPress={() => setHora((prev) => (prev === h ? '' : h))}
-                style={[styles.chip, active && styles.chipActive, { marginBottom: 8 }]}
-              >
-                <Text style={[styles.chipText, active && styles.chipTextActive]}>{h}</Text>
-              </TouchableOpacity>
-            );
-          })}
-          {horasOpciones.length === 0 && (
-            <Text style={{ color: '#666' }}>Elegí un tipo para ver los horarios.</Text>
-          )}
-        </View>
+      <Text style={styles.label}>Tipo de cancha</Text>
+      <View style={styles.row}>
+        {TIPO_OPCIONES.map((t) => {
+          const active = tipo === t;
+          return (
+            <TouchableOpacity
+              key={t}
+              onPress={() => setTipo((prev) => (prev === t ? null : t))}
+              style={[styles.chip, active && styles.chipActive]}
+            >
+              <Text style={[styles.chipText, active && styles.chipTextActive]}>{t}</Text>
+            </TouchableOpacity>
+          );
+        })}
+      </View>
 
-        {loading && (
-          <View style={styles.centerMsg}>
-            <ActivityIndicator />
-            <Text style={{ marginTop: 6, color: '#666' }}>Buscando…</Text>
-          </View>
-        )}
-        {!!err && (
-          <View style={styles.centerMsg}>
-            <Text style={{ color: '#B00020', textAlign: 'center' }}>
-              {String(err?.message || err)}
+      <Text style={[styles.label, { marginTop: 6 }]}>{`Fecha — ${monthLabel}`}</Text>
+
+      {/* Slot de altura fija: evita “salto” visual */}
+      <View style={styles.dayStripSlot}>
+        {daysCollapsed ? (
+          <TouchableOpacity
+            onPress={() => setDaysCollapsed(false)}
+            activeOpacity={0.9}
+            style={[styles.dayCard, styles.dayCardActive]}
+          >
+            <Text style={[styles.dayMonth, styles.dayMonthActive]}>
+              {DAYS_ES[parseYmd(fecha).getDay()]}
             </Text>
-          </View>
-        )}
-        {!loading && resultados.length === 0 && puedeBuscar && (
-          <View style={styles.centerMsg}>
-            <Text style={{ color: '#666', textAlign: 'center' }}>Sin resultados para tu búsqueda.</Text>
-          </View>
-        )}
-        {!puedeBuscar && (
-          <View style={styles.centerMsg}>
-            <Text style={{ color: '#666', textAlign: 'center' }}>
-              Completá tipo, fecha y hora para ver disponibilidad.
+            <Text style={[styles.dayNumber, styles.dayNumberActive]}>
+              {String(parseYmd(fecha).getDate()).padStart(2, '0')}
             </Text>
-          </View>
+          </TouchableOpacity>
+        ) : (
+          <FlatList
+            ref={daysRef}
+            horizontal
+            data={diasMemo}
+            keyExtractor={(it) => it.key}
+            renderItem={({ item }) => (
+              <DayItem item={item} selected={fecha === item.key} onPress={onSelectDay} />
+            )}
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={{ gap: 8, paddingVertical: 8 }}
+          />
         )}
       </View>
-    );
-  };
+
+      <Text style={[styles.label, { marginTop: 12 }]}>Hora</Text>
+      <View style={[styles.row, { flexWrap: 'wrap' }]}>
+        {horasOpciones.map((h) => {
+          const active = hora === h;
+          return (
+            <TouchableOpacity
+              key={h}
+              onPress={() => setHora((prev) => (prev === h ? '' : h))}
+              style={[styles.chip, active && styles.chipActive, { marginBottom: 8 }]}
+            >
+              <Text style={[styles.chipText, active && styles.chipTextActive]}>{h}</Text>
+            </TouchableOpacity>
+          );
+        })}
+        {horasOpciones.length === 0 && (
+          <Text style={{ color: '#666' }}>Elegí un tipo para ver los horarios.</Text>
+        )}
+      </View>
+
+      {loading && (
+        <View style={styles.centerMsg}>
+          <ActivityIndicator />
+          <Text style={{ marginTop: 6, color: '#666' }}>Buscando…</Text>
+        </View>
+      )}
+      {!!err && (
+        <View style={styles.centerMsg}>
+          <Text style={{ color: '#B00020', textAlign: 'center' }}>
+            {String(err?.message || err)}
+          </Text>
+        </View>
+      )}
+      {!loading && resultados.length === 0 && !!tipo && !!fecha && !!hora && (
+        <View style={styles.centerMsg}>
+          <Text style={{ color: '#666', textAlign: 'center' }}>Sin resultados para tu búsqueda.</Text>
+        </View>
+      )}
+      {!(!!tipo && !!fecha && !!hora) && (
+        <View style={styles.centerMsg}>
+          <Text style={{ color: '#666', textAlign: 'center' }}>
+            Completá tipo, fecha y hora para ver disponibilidad.
+          </Text>
+        </View>
+      )}
+    </View>
+  );
 
   const renderItem = ({ item }) => {
     const disponible = item.disponibles > 0;
+    const priceLabel = item.price ? (/^\$/.test(item.price) ? item.price : `$${item.price}`) : '';
     return (
       <View style={styles.card}>
-        <Text style={styles.name}>{item.name}</Text>
+        {/* fila nombre + precio */}
+        <View style={styles.rowTop}>
+          <Text style={styles.name} numberOfLines={1}>{item.name}</Text>
+          {!!priceLabel && <Text style={styles.price}>{priceLabel}</Text>}
+        </View>
+
         <Text style={styles.addr} numberOfLines={1}>{item.address}</Text>
         <View style={{ height: 8 }} />
+
         <Text style={[styles.badge, disponible ? styles.badgeOk : styles.badgeNo]}>
           {disponible
             ? `Cancha de ${tipo} disponible a las ${hora} hs`
@@ -243,6 +287,7 @@ export default function DisponibilidadScreen() {
               fecha,
               hora,
               tipo,
+              price: item.price || '',
             })}
             style={styles.reserveBtn}
             activeOpacity={0.9}
@@ -291,12 +336,17 @@ const styles = StyleSheet.create({
   dayNumberActive: { color: '#fff' },
   hoyPill: { position: 'absolute', bottom: 4, fontSize: 10, color: '#0a7', fontWeight: '700' },
 
+  // altura fija para que no “salte”
+  dayStripSlot: { minHeight: 96, justifyContent: 'center' },
+
   centerMsg: { alignItems: 'center', justifyContent: 'center', marginTop: 10 },
 
   card: {
     backgroundColor: '#fff', borderRadius: 12, padding: 14, borderWidth: 1, borderColor: '#eee',
   },
-  name: { fontWeight: '800', marginBottom: 4 },
+  rowTop: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  name: { flex: 1, fontWeight: '800', marginBottom: 4 },
+  price: { fontWeight: '800', color: '#0a7' },
   addr: { color: '#555' },
 
   badge: { alignSelf: 'flex-start', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, fontWeight: '700' },

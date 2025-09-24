@@ -1,19 +1,30 @@
 // src/screens/LoginScreen.js
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { View, Text, TextInput, StyleSheet, Alert, TouchableOpacity } from 'react-native';
 import PrimaryButton from '../components/PrimaryButton';
 import { signIn, getAuthErrorMessage } from '../services/auth';
 
-export default function LoginScreen({ navigation }) {
-  const [email, setEmail] = useState('');
-  const [pass, setPass] = useState('');
+export default function LoginScreen({ navigation, route }) {
+  const [email, setEmail]   = useState('');
+  const [pass, setPass]     = useState('');
   const [loading, setLoading] = useState(false);
+
+  // 👇 si vengo de Register, muestro el modal acá
+  useEffect(() => {
+    const unsub = navigation.addListener('focus', () => {
+      if (route?.params?.justRegistered) {
+        Alert.alert('Usuario creado', 'Ya podés iniciar sesión.');
+        navigation.setParams({ justRegistered: undefined });
+      }
+    });
+    return unsub;
+  }, [navigation, route?.params?.justRegistered]);
 
   const onSubmit = async () => {
     try {
       setLoading(true);
       await signIn({ email: email.trim(), password: pass });
-      // onAuthStateChanged redirige automáticamente al stack de usuario
+      // onAuthStateChanged te lleva a las tabs
     } catch (e) {
       Alert.alert('No pudimos ingresar', getAuthErrorMessage(e));
     } finally {
@@ -49,7 +60,7 @@ export default function LoginScreen({ navigation }) {
         autoCapitalize="none"
         autoCorrect={false}
         spellCheck={false}
-        textContentType="oneTimeCode"
+        textContentType="password"
         autoComplete="off"
       />
 
@@ -60,18 +71,16 @@ export default function LoginScreen({ navigation }) {
         style={{ marginTop: 12 }}
       />
 
-      {/* Recupero */}
       <TouchableOpacity
         style={{ marginTop: 14, alignSelf: 'center' }}
-        onPress={() => navigation.replace('ResetPassword')}
+        onPress={() => navigation.navigate('ResetPassword')}
       >
         <Text style={styles.linkPrimary}>¿Olvidaste tu contraseña?</Text>
       </TouchableOpacity>
 
-      {/* CTA tipo Facebook */}
       <View style={styles.ctaRow}>
         <Text style={styles.ctaMuted}>¿No tenés cuenta?</Text>
-        <TouchableOpacity onPress={() => navigation.replace('Register')}>
+        <TouchableOpacity onPress={() => navigation.navigate('Register')}>
           <Text style={styles.linkPrimary}>  Registrate</Text>
         </TouchableOpacity>
       </View>
@@ -79,8 +88,7 @@ export default function LoginScreen({ navigation }) {
   );
 }
 
-const ACCENT = '#1877F2'; // azul tipo Facebook
-
+const ACCENT = '#1877F2';
 const styles = StyleSheet.create({
   container: { flex: 1, padding: 16 },
   title: { fontSize: 24, fontWeight: '800', marginBottom: 16 },

@@ -1,6 +1,10 @@
 // src/navigation/AppNavigator.js
 import React from 'react';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
+import { useNavigation } from '@react-navigation/native';
+import { TouchableOpacity, Text } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+
 import { useAuth } from '../context/AuthProvider';
 
 import LoginScreen from '../screens/LoginScreen';
@@ -13,13 +17,28 @@ import UserStack from './UserStack';
 
 const Root = createNativeStackNavigator();
 
+function BackToLoginLeft() {
+  const navigation = useNavigation();
+  return (
+    <TouchableOpacity
+      onPress={() => navigation.replace('Login')}
+      style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8 }}
+      hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+    >
+      <Ionicons name="chevron-back" size={22} color="#111" />
+      <Text style={{ fontWeight: '600', color: '#111' }}>Login</Text>
+    </TouchableOpacity>
+  );
+}
+
 export default function AppNavigator() {
   const { user, profile, initializing } = useAuth();
   if (initializing) return null;
 
+  // No logueado
   if (!user) {
     return (
-      <Root.Navigator initialRouteName="Login">
+      <Root.Navigator initialRouteName="Login" screenOptions={{ headerTitleAlign: 'center' }}>
         <Root.Screen
           name="Login"
           component={LoginScreen}
@@ -32,7 +51,7 @@ export default function AppNavigator() {
             headerTitle: 'Register',
             headerBackVisible: false,
             headerLeft: () => null,
-            gestureEnabled: false,      // 👈 sin gesto back
+            gestureEnabled: false, // sin gesto back aquí
           }}
         />
         <Root.Screen
@@ -40,9 +59,10 @@ export default function AppNavigator() {
           component={ResetPasswordScreen}
           options={{
             headerTitle: 'Recuperar contraseña',
+            // 👉 flecha + texto “Login”; usamos replace para evitar GO_BACK not handled
+            headerLeft: () => <BackToLoginLeft />,
             headerBackVisible: false,
-            headerLeft: () => null,
-            gestureEnabled: false,      // 👈 opcional: también sin back
+            gestureEnabled: true,
           }}
         />
         <Root.Screen
@@ -54,6 +74,9 @@ export default function AppNavigator() {
     );
   }
 
+  // Admin
   if (profile?.isAdmin) return <AdminNavigator />;
+
+  // Usuario final
   return <UserStack />;
 }

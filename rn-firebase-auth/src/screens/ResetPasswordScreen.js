@@ -1,26 +1,20 @@
+// src/screens/ResetPasswordScreen.js
 import React, { useState } from 'react';
 import { View, Text, TextInput, StyleSheet, Alert } from 'react-native';
 import PrimaryButton from '../components/PrimaryButton';
-import { resetPassword, getAuthErrorMessage } from '../services/auth';
+import { resetPassword } from '../services/auth';
 
 export default function ResetPasswordScreen() {
   const [email, setEmail] = useState('');
   const [loading, setLoading] = useState(false);
 
-  const onSend = async () => {
-    if (!email.trim()) {
-      Alert.alert('Falta email', 'Ingresá tu email.');
-      return;
-    }
+  const onSubmit = async () => {
     try {
       setLoading(true);
       await resetPassword(email.trim());
-      Alert.alert(
-        'Revisá tu correo',
-        'Te enviamos un email con instrucciones para restablecer la contraseña.'
-      );
+      Alert.alert('Listo', 'Te enviamos un correo para restablecer tu contraseña.');
     } catch (e) {
-      Alert.alert('No pudimos enviar el email', getAuthErrorMessage(e));
+      Alert.alert('Ups', e?.message ?? 'No pudimos enviar el correo.');
     } finally {
       setLoading(false);
     }
@@ -29,7 +23,7 @@ export default function ResetPasswordScreen() {
   return (
     <View style={{ flex: 1, padding: 16 }}>
       <Text style={styles.title}>Recuperar contraseña</Text>
-      <Text style={{ color: '#555', marginBottom: 12 }}>
+      <Text style={styles.help}>
         Escribí tu email y te enviaremos un enlace para restablecerla.
       </Text>
 
@@ -49,7 +43,7 @@ export default function ResetPasswordScreen() {
 
       <PrimaryButton
         title={loading ? 'Enviando…' : 'Enviar correo'}
-        onPress={onSend}
+        onPress={onSubmit}
         disabled={loading}
         style={{ marginTop: 12 }}
       />
@@ -59,6 +53,7 @@ export default function ResetPasswordScreen() {
 
 const styles = StyleSheet.create({
   title: { fontSize: 22, fontWeight: '800', marginBottom: 8 },
+  help: { color: '#666', marginBottom: 12 },
   label: { fontWeight: '600', marginBottom: 6 },
   input: {
     backgroundColor: '#fff',
