@@ -62,13 +62,14 @@ export default function LoginScreen({ navigation, route }) {
         spellCheck={false}
         textContentType="password"
         autoComplete="off"
+        marginBottom={12}
       />
 
       <PrimaryButton
         title={loading ? 'Ingresando…' : 'Entrar'}
         onPress={onSubmit}
         disabled={loading}
-        style={{ marginTop: 12 }}
+        style={{ marginTop: 18 }}
       />
 
       <TouchableOpacity

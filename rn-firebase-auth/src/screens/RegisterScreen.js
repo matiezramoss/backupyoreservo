@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
 import { View, Text, TextInput, StyleSheet, Alert, TouchableOpacity } from 'react-native';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import PrimaryButton from '../components/PrimaryButton';
 import { signUp, getAuthErrorMessage } from '../services/auth';
 
@@ -28,11 +27,12 @@ export default function RegisterScreen({ navigation }) {
 
       await signUp({ email: email.trim(), password: pass1, displayName });
 
-      // ⚑ Dejamos una banderita para mostrar el modal en UserTabs
-      await AsyncStorage.setItem('WELCOME_JUST_SIGNED_UP', '1');
+      // ✅ Mostramos el cartel SOLO acá
+      Alert.alert('Usuario creado', '¡Tu cuenta fue creada con éxito!');
 
-      // No navegamos ni deslogueamos. onAuthStateChanged te lleva al flujo de usuario.
-      // No mostramos alerta acá: el modal aparece ya dentro del app.
+      // y navegamos a la app normalmente (queda logueado)
+      navigation.replace('Tabs'); 
+
     } catch (e) {
       Alert.alert('No pudimos registrar', getAuthErrorMessage(e));
     } finally {
@@ -86,7 +86,6 @@ export default function RegisterScreen({ navigation }) {
         autoCapitalize="none"
         autoCorrect={false}
         spellCheck={false}
-        // estos dos ayudan a que iOS no sugiera “Strong Password”
         textContentType="oneTimeCode"
         autoComplete="off"
       />
@@ -103,6 +102,7 @@ export default function RegisterScreen({ navigation }) {
         spellCheck={false}
         textContentType="oneTimeCode"
         autoComplete="off"
+        marginBottom={12}
       />
 
       <PrimaryButton

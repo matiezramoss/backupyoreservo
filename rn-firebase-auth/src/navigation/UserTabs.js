@@ -1,9 +1,8 @@
 // src/navigation/UserTabs.js
-import React, { useEffect } from 'react';
+import React from 'react';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { TouchableOpacity, Text, Alert } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { signOut } from '../services/auth';
 
 import ComplejosScreen from '../isUser/screens/ComplejosScreen';
@@ -34,19 +33,6 @@ function HeaderRightLogout() {
 }
 
 export default function UserTabs() {
-  // 🔔 Mostrar “Usuario creado” una sola vez
-  useEffect(() => {
-    (async () => {
-      try {
-        const flag = await AsyncStorage.getItem('WELCOME_JUST_SIGNED_UP');
-        if (flag === '1') {
-          await AsyncStorage.removeItem('WELCOME_JUST_SIGNED_UP');
-          Alert.alert('Usuario creado', '¡Tu cuenta fue creada con éxito!');
-        }
-      } catch {}
-    })();
-  }, []);
-
   return (
     <Tab.Navigator
       screenOptions={({ route }) => ({
