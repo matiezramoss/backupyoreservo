@@ -1,35 +1,19 @@
-import React, { useEffect, useState } from 'react';
+// src/screens/HomeScreen.js
+import React from 'react';
 import { View, Text } from 'react-native';
 import PrimaryButton from '../components/PrimaryButton';
-import { useAuth } from '../context/AuthProvider';
-import { signOut, getUserDoc } from '../services/auth';
 
-export default function HomeScreen() {
-  const { user } = useAuth();
-  const [profile, setProfile] = useState(null);
-
-  useEffect(() => {
-    let isMounted = true;
-    (async () => {
-      if (user) {
-        const doc = await getUserDoc(user.uid);
-        if (isMounted) setProfile(doc);
-      }
-    })();
-    return () => { isMounted = false; };
-  }, [user]);
-
-  const displayName = user?.displayName || profile?.displayName || 'usuario';
-  const roleLabel = profile?.isAdmin ? 'Administrador' : 'Usuario';
-
+export default function HomeScreen({ navigation }) {
   return (
-    <View style={{ flex: 1, padding: 20, justifyContent: 'center', alignItems: 'center' }}>
-      <Text style={{ fontSize: 20, fontWeight: '700', marginBottom: 8 }}>
-        ¡Hola {displayName}!
+    <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 }}>
+      <Text style={{ fontSize: 22, fontWeight: '800', marginBottom: 6 }}>¡Hola!</Text>
+      <Text style={{ color: '#666', textAlign: 'center', marginBottom: 16 }}>
+        Iniciá sesión o registrate para reservar canchas.
       </Text>
-      <Text style={{ marginBottom: 4 }}>Email: {user?.email}</Text>
-      <Text style={{ marginBottom: 24 }}>Rol: {roleLabel}</Text>
-      <PrimaryButton title="Cerrar sesión" onPress={signOut} />
+
+      <PrimaryButton title="Iniciar sesión" onPress={() => navigation.navigate('Login')} />
+      <View style={{ height: 8 }} />
+      <PrimaryButton title="Crear cuenta" onPress={() => navigation.navigate('Register')} />
     </View>
   );
 }

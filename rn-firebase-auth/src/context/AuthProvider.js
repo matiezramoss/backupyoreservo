@@ -4,7 +4,7 @@ import { auth } from '../services/firebase';
 
 const AuthContext = createContext({ user: null, initializing: true });
 
-export default function AuthProvider({ children }) {  // 👈 default
+export default function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [initializing, setInitializing] = useState(true);
 
