@@ -18,10 +18,10 @@ function normalize(s) {
   return s.trim().replace(/\s+/g, ' ').toLowerCase();
 }
 
-export default function ComplejosScreen({ navigation }) {
-  const [items, setItems] = useState([]);
+export default function ComplejosScreen({ navigation, route }) {
+  const [items, setItems]   = useState([]);
   const [loading, setLoading] = useState(true);
-  const [err, setErr] = useState(null);
+  const [err, setErr]       = useState(null);
 
   // búsqueda
   const [searchOpen, setSearchOpen] = useState(false);
@@ -42,19 +42,21 @@ export default function ComplejosScreen({ navigation }) {
     return unsub;
   }, []);
 
-  // Header con lupa + input al activarse
+  // Header: SIN lupa cuando está cerrado; con "X" cuando está abierto.
+  // El título muestra el TextInput cuando está abierto (mismo comportamiento del snippet que pasaste).
   useEffect(() => {
     navigation.setOptions({
-      headerLeft: () => (
-        <TouchableOpacity
-          onPress={() => setSearchOpen((v) => !v)}
-          style={{ paddingHorizontal: 12 }}
-          accessibilityRole="button"
-          accessibilityLabel={searchOpen ? 'Cerrar búsqueda' : 'Abrir búsqueda'}
-        >
-          <Ionicons name={searchOpen ? 'close' : 'search'} size={22} color="#111" />
-        </TouchableOpacity>
-      ),
+      headerLeft: () =>
+        searchOpen ? (
+          <TouchableOpacity
+            onPress={() => setSearchOpen(false)}
+            style={{ paddingHorizontal: 12 }}
+            accessibilityRole="button"
+            accessibilityLabel="Cerrar búsqueda"
+          >
+            <Ionicons name="close" size={22} color="#111" />
+          </TouchableOpacity>
+        ) : null,
       headerTitle: () =>
         searchOpen ? (
           <TextInput
@@ -63,9 +65,8 @@ export default function ComplejosScreen({ navigation }) {
             value={query}
             onChangeText={setQuery}
             returnKeyType="search"
-            style={styles.searchInput}
+            style={[styles.searchInput, { marginBottom: 10 }]}
             clearButtonMode="while-editing"
-            marginBottom={10}
           />
         ) : (
           <Text style={styles.headerTitle}>Complejos</Text>
@@ -73,19 +74,28 @@ export default function ComplejosScreen({ navigation }) {
     });
   }, [navigation, searchOpen, query]);
 
-  // 🔁 Al cerrar el buscador, limpiar el filtro para ver todos los complejos
+  // Permitir que el MENÚ abra el buscador:
+  // acepta openSearch true / number / string para re-disparar múltiples veces
+  useEffect(() => {
+    const token = route?.params?.openSearch;
+    if (token !== undefined && token !== null) {
+      // limpiamos el flag para que no quede persistente
+      navigation.setParams({ openSearch: undefined });
+      setQuery('');
+      setSearchOpen(true);
+    }
+  }, [route?.params?.openSearch, navigation]);
+
+  // Al cerrar el buscador, limpiar el filtro para ver todos los complejos
   useEffect(() => {
     if (!searchOpen && query) setQuery('');
-  }, [searchOpen]); // intencionalmente no dependemos de query
+  }, [searchOpen]);
 
-  // Filtrado por nombre (igual “normalizado”)
+  // Filtrado por nombre (normalizado)
   const filtered = useMemo(() => {
     const q = normalize(query);
     if (!q) return items;
     return items.filter((it) => normalize(it?.name).includes(q));
-    // return items.filter((it) => normalize(it?.name) === q);
-    // 👉 si preferís "contiene", reemplazá por:
-    // return items.filter((it) => normalize(it?.name).includes(q));
   }, [items, query]);
 
   if (loading) {

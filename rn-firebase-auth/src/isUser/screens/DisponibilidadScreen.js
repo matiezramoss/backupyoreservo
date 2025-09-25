@@ -26,6 +26,14 @@ const parseYmd = (ymd) => {
   return new Date(y, (m || 1) - 1, d || 1);
 };
 
+// 👇 NUEVO: formateo local YYYY-MM-DD (sin UTC)
+const ymdLocal = (d) => {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const dd = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${dd}`;
+};
+
 function getNextDays(n = 14) {
   const arr = [];
   const today = new Date();
@@ -33,7 +41,7 @@ function getNextDays(n = 14) {
     const d = new Date(today);
     d.setDate(d.getDate() + i);
     arr.push({
-      key: d.toISOString().split('T')[0], // YYYY-MM-DD
+      key: ymdLocal(d),                 // 👈 antes: toISOString().split('T')[0]
       date: d,
       dayName: DAYS_ES[d.getDay()],
       dayNum: d.getDate(),
