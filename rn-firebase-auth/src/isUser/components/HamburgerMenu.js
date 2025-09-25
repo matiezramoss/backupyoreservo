@@ -24,23 +24,21 @@ export default function HamburgerMenu() {
     [profile, user]
   );
   const email = user?.email || profile?.email || '—';
+  const isOwner = profile?.isOwner === true;
 
   const onPressBuscar = () => {
     setOpen(false);
-    // Abre el buscador de COMPLEJOS (como lo tenías)
     navigation.navigate('UserTabs', { screen: 'Complejos', params: { openSearch: true } });
   };
-
   const onPressTorneos = () => {
     setOpen(false);
     navigation.navigate('Torneos');
   };
-
-  const onPressOwner = () => {
+  const onPressOwnerStudio = () => {
     setOpen(false);
+    // 👇 El nombre de la screen registrada en UserStack
     navigation.navigate('OwnerPanel');
   };
-
   const onPressLogout = async () => {
     setOpen(false);
     await signOut();
@@ -48,45 +46,38 @@ export default function HamburgerMenu() {
 
   return (
     <>
-      {/* Botón hamburguesa en el header */}
       <TouchableOpacity onPress={() => setOpen(true)} style={{ paddingHorizontal: 12 }}>
         <Ionicons name="menu-outline" size={22} color="#111" />
       </TouchableOpacity>
 
-      {/* Menú modal (panel lateral derecho simple) */}
       <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
         <TouchableWithoutFeedback onPress={() => setOpen(false)}>
           <View style={styles.backdrop} />
         </TouchableWithoutFeedback>
 
         <View style={styles.panel}>
-          {/* Header usuario */}
           <View style={styles.userBox}>
             <Ionicons name="person-circle-outline" size={40} />
             <View style={{ marginLeft: 10, flex: 1 }}>
-              <Text style={styles.userName} numberOfLines={1}>
-                {displayName}
-              </Text>
-              <Text style={styles.userMail} numberOfLines={1}>
-                {email}
-              </Text>
+              <Text style={styles.userName} numberOfLines={1}>{displayName}</Text>
+              <Text style={styles.userMail} numberOfLines={1}>{email}</Text>
             </View>
           </View>
 
           <View style={styles.divider} />
 
-          {/* Acciones */}
           <MenuItem icon="search-outline" label="Buscar" onPress={onPressBuscar} />
           <MenuItem icon="trophy-outline" label="Torneos" onPress={onPressTorneos} />
 
-          {/* Solo si es owner mostramos el panel */}
-          {profile?.isOwner === true && (
-            <MenuItem icon="construct-outline" label="Owner Panel" onPress={onPressOwner} />
+          {isOwner && (
+            <>
+              <View style={styles.divider} />
+              <MenuItem icon="construct-outline" label="Owner Studio" onPress={onPressOwnerStudio} />
+            </>
           )}
 
           <View style={[styles.divider, { marginTop: 12 }]} />
 
-          {/* Salir abajo */}
           <View style={{ flex: 1 }} />
           <MenuItem icon="exit-outline" label="Salir" onPress={onPressLogout} danger />
         </View>
@@ -124,11 +115,7 @@ const styles = StyleSheet.create({
     shadowRadius: 10,
     elevation: 6,
   },
-  userBox: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: 6,
-  },
+  userBox: { flexDirection: 'row', alignItems: 'center', paddingVertical: 6 },
   userName: { fontSize: 16, fontWeight: '800', color: '#111' },
   userMail: { fontSize: 12, color: '#666', marginTop: 2 },
   divider: { height: 1, backgroundColor: '#eee', marginVertical: 10 },
