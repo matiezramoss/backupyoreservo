@@ -65,7 +65,7 @@ export default function ComplejosScreen({ navigation, route }) {
             value={query}
             onChangeText={setQuery}
             returnKeyType="search"
-            style={[styles.searchInput, { marginBottom: 10 }]}
+            style={[styles.searchInput, { marginBottom: 0 }]}
             clearButtonMode="while-editing"
           />
         ) : (

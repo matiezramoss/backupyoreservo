@@ -24,9 +24,14 @@ export default function HamburgerMenu() {
     [profile, user]
   );
   const email = user?.email || profile?.email || '—';
+  const isOwner = !!profile?.isOwner; // 👈 clave para mostrar el item
 
   const onPressBuscar = () => {
     setOpen(false);
+<<<<<<< HEAD
+=======
+    // Abre el buscador de COMPLEJOS (como lo tenías)
+>>>>>>> ec0380a (creo que isowner implementado ok)
     navigation.navigate('UserTabs', { screen: 'Complejos', params: { openSearch: true } });
   };
 
@@ -35,8 +40,14 @@ export default function HamburgerMenu() {
     navigation.navigate('Torneos');
   };
 
+<<<<<<< HEAD
   const onPressOwnerPanel = () => {
     setOpen(false);
+=======
+  const onPressOwner = () => {
+    setOpen(false);
+    // Necesita tener registrada la screen "OwnerPanel" en tu stack
+>>>>>>> ec0380a (creo que isowner implementado ok)
     navigation.navigate('OwnerPanel');
   };
 
@@ -52,7 +63,7 @@ export default function HamburgerMenu() {
         <Ionicons name="menu-outline" size={22} color="#111" />
       </TouchableOpacity>
 
-      {/* Menú modal (panel lateral derecho simple) */}
+      {/* Menú modal (panel lateral simple) */}
       <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
         <TouchableWithoutFeedback onPress={() => setOpen(false)}>
           <View style={styles.backdrop} />
@@ -78,10 +89,15 @@ export default function HamburgerMenu() {
           <MenuItem icon="search-outline" label="Buscar" onPress={onPressBuscar} />
           <MenuItem icon="trophy-outline" label="Torneos" onPress={onPressTorneos} />
 
+<<<<<<< HEAD
           {/* Solo para owner */}
           {profile?.isOwner === true && (
             <MenuItem icon="construct-outline" label="Owner Panel" onPress={onPressOwnerPanel} />
           )}
+=======
+          {/* 👇 Solo visible para dueños (isOwner: true) */}
+          {isOwner && <MenuItem icon="key-outline" label="Owner Panel" onPress={onPressOwner} />}
+>>>>>>> ec0380a (creo que isowner implementado ok)
 
           <View style={[styles.divider, { marginTop: 12 }]} />
 
@@ -105,10 +121,7 @@ function MenuItem({ icon, label, onPress, danger }) {
 }
 
 const styles = StyleSheet.create({
-  backdrop: {
-    ...StyleSheet.absoluteFillObject,
-    backgroundColor: 'rgba(0,0,0,0.25)',
-  },
+  backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0,0,0,0.25)' },
   panel: {
     position: 'absolute',
     top: Platform.select({ ios: 60, android: 56 }),
@@ -123,11 +136,7 @@ const styles = StyleSheet.create({
     shadowRadius: 10,
     elevation: 6,
   },
-  userBox: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: 6,
-  },
+  userBox: { flexDirection: 'row', alignItems: 'center', paddingVertical: 6 },
   userName: { fontSize: 16, fontWeight: '800', color: '#111' },
   userMail: { fontSize: 12, color: '#666', marginTop: 2 },
   divider: { height: 1, backgroundColor: '#eee', marginVertical: 10 },
