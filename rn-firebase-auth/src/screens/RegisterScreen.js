@@ -31,7 +31,7 @@ export default function RegisterScreen({ navigation }) {
       Alert.alert('Usuario creado', '¡Tu cuenta fue creada con éxito!');
 
       // y navegamos a la app normalmente (queda logueado)
-      navigation.replace('Tabs'); 
+      navigation.replace('UserTabs'); 
 
     } catch (e) {
       Alert.alert('No pudimos registrar', getAuthErrorMessage(e));
