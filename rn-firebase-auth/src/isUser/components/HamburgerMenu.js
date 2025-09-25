@@ -16,7 +16,7 @@ import { signOut } from '../../services/auth';
 
 export default function HamburgerMenu() {
   const navigation = useNavigation();
-  const { user, profile } = useAuth?.() || {};
+  const { user, profile } = useAuth(); // 👈 uso directo
   const [open, setOpen] = useState(false);
 
   const displayName = useMemo(
@@ -27,13 +27,17 @@ export default function HamburgerMenu() {
 
   const onPressBuscar = () => {
     setOpen(false);
-    // Abrir buscador en Complejos
     navigation.navigate('UserTabs', { screen: 'Complejos', params: { openSearch: true } });
   };
 
   const onPressTorneos = () => {
     setOpen(false);
     navigation.navigate('Torneos');
+  };
+
+  const onPressOwnerPanel = () => {
+    setOpen(false);
+    navigation.navigate('OwnerPanel');
   };
 
   const onPressLogout = async () => {
@@ -73,6 +77,11 @@ export default function HamburgerMenu() {
           {/* Acciones */}
           <MenuItem icon="search-outline" label="Buscar" onPress={onPressBuscar} />
           <MenuItem icon="trophy-outline" label="Torneos" onPress={onPressTorneos} />
+
+          {/* Solo para owner */}
+          {profile?.isOwner === true && (
+            <MenuItem icon="construct-outline" label="Owner Panel" onPress={onPressOwnerPanel} />
+          )}
 
           <View style={[styles.divider, { marginTop: 12 }]} />
 

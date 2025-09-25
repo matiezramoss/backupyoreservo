@@ -1,84 +1,61 @@
-// // src/context/AuthProvider.js
-// import React, { createContext, useContext, useEffect, useState } from 'react';
-// import { onAuthStateChanged } from 'firebase/auth';
-// import { auth } from '../services/firebase';
-// import { getUserDoc } from '../services/auth';
-
-// const AuthContext = createContext({ user: null, profile: null, initializing: true });
-
-// export default function AuthProvider({ children }) {
-//   const [user, setUser] = useState(null);
-//   const [profile, setProfile] = useState(null);
-//   const [initializing, setInitializing] = useState(true);
-
-//   useEffect(() => {
-//     const unsub = onAuthStateChanged(auth, async (u) => {
-//       setUser(u);
-//       if (u) {
-//         try {
-//           const doc = await getUserDoc(u.uid);
-//           setProfile(doc || null);
-//         } catch {
-//           setProfile(null);
-//         }
-//       } else {
-//         setProfile(null);
-//       }
-//       setInitializing(false);
-//     });
-//     return unsub;
-//   }, []);
-
-//   return (
-//     <AuthContext.Provider value={{ user, profile, initializing }}>
-//       {children}
-//     </AuthContext.Provider>
-//   );
-// }
-
-// export const useAuth = () => useContext(AuthContext);
-
-
 import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import { onAuthStateChanged } from 'firebase/auth';
 import { auth } from '../services/firebase';
-import { getUserDoc } from '../services/auth';
+import { db } from '../services/firebase';
+import { doc, onSnapshot } from 'firebase/firestore';
 
 const AuthContext = createContext({
   user: null,
   profile: null,
-  initializing: true,        // true hasta que sepamos user + profile
+  initializing: true, // true hasta que sepamos user + profile
 });
 
 export default function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [profile, setProfile] = useState(null);
-  const [authReady, setAuthReady] = useState(false);     // terminó onAuthStateChanged
+
+  // banderas para componer "initializing" como tenías
+  const [authReady, setAuthReady] = useState(false);
   const [profileReady, setProfileReady] = useState(true); // true si no hay user
 
   useEffect(() => {
-    const unsub = onAuthStateChanged(auth, async (u) => {
+    let unsubUserDoc = null;
+
+    const unsubAuth = onAuthStateChanged(auth, (u) => {
       setUser(u);
       setProfile(null);
 
-      // cuando no hay user, no hay perfil que cargar
       if (!u) {
+        // no hay sesión
+        if (unsubUserDoc) { unsubUserDoc(); unsubUserDoc = null; }
         setProfileReady(true);
         setAuthReady(true);
         return;
       }
 
-      // hay user: cargamos perfil y recién ahí marcamos listo
+      // hay sesión: escuchamos el doc del usuario EN VIVO
       setProfileReady(false);
-      try {
-        const doc = await getUserDoc(u.uid);
-        setProfile(doc || { isAdmin: false });
-      } finally {
-        setProfileReady(true);
-        setAuthReady(true);
-      }
+      const ref = doc(db, 'users', u.uid);
+      unsubUserDoc = onSnapshot(
+        ref,
+        (snap) => {
+          setProfile(snap.exists() ? { uid: u.uid, ...snap.data() } : { uid: u.uid });
+          setProfileReady(true);
+          setAuthReady(true);
+        },
+        () => {
+          // si falla la lectura, marcamos listo igual para no bloquear la app
+          setProfile({ uid: u.uid });
+          setProfileReady(true);
+          setAuthReady(true);
+        }
+      );
     });
-    return unsub;
+
+    return () => {
+      if (unsubUserDoc) unsubUserDoc();
+      unsubAuth();
+    };
   }, []);
 
   // initializing = mientras no sabemos (user) o (profile si hay user)
