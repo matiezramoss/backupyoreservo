@@ -42,7 +42,7 @@ export default function RegisterScreen({ navigation }) {
 
   return (
     <View style={styles.container}>
-      <Text style={styles.title}>Crear cuenta</Text>
+      {/* <Text style={styles.title}>Crear cuenta</Text> */}
 
       <Text style={styles.label}>Nombre</Text>
       <TextInput

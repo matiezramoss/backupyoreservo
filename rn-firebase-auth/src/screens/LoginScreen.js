@@ -34,7 +34,7 @@ export default function LoginScreen({ navigation, route }) {
 
   return (
     <View style={styles.container}>
-      <Text style={styles.title}>Ingresar</Text>
+      {/* <Text style={styles.title}>Ingresar</Text> */}
 
       <Text style={styles.label}>Email</Text>
       <TextInput

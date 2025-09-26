@@ -84,7 +84,6 @@ export default function OwnerStudioScreen() {
       const openId = route?.params?.openId;
       const col = route?.params?.collection;
       if (openId && col) {
-        // posicionar colección y abrir doc
         setCustomCollection('');
         setCollectionPath(col);
         setTimeout(async () => {
@@ -376,19 +375,21 @@ export default function OwnerStudioScreen() {
 
             <View style={{ height: 6 }} />
 
-            {/* Botonera con mejor “aire” y safe padding */}
-            <View style={{ flexDirection: 'row', gap: 10 }}>
-              <TouchableOpacity style={[styles.btn, { flex: 1 }]} onPress={onMergeUpdate}>
-                <Ionicons name="save-outline" size={16} color="#fff" />
-                <Text style={styles.btnText}>Actualizar (merge)</Text>
+            {/* Botonera (renombrada para evitar conflicto de estilos) */}
+            <View style={styles.docActionsRow}>
+              <TouchableOpacity onPress={onMergeUpdate} activeOpacity={0.92} style={[styles.docActionBtn, styles.docActionBtnGreen]}>
+                <Ionicons name="save-outline" size={18} color="#fff" />
+                <Text style={styles.docActionText}>Actualizar (merge)</Text>
               </TouchableOpacity>
-              <TouchableOpacity style={[styles.btn, { flex: 1, backgroundColor: '#6b7280' }]} onPress={onReplaceSet}>
-                <Ionicons name="swap-vertical-outline" size={16} color="#fff" />
-                <Text style={styles.btnText}>Reemplazar (set)</Text>
+
+              <TouchableOpacity onPress={onReplaceSet} activeOpacity={0.92} style={[styles.docActionBtn, styles.docActionBtnGray]}>
+                <Ionicons name="swap-vertical-outline" size={18} color="#fff" />
+                <Text style={styles.docActionText}>Reemplazar (set)</Text>
               </TouchableOpacity>
-              <TouchableOpacity style={[styles.btn, { width: 96, backgroundColor: '#b91c1c' }]} onPress={onDelete}>
-                <Ionicons name="trash-outline" size={16} color="#fff" />
-                <Text style={styles.btnText}>Borrar</Text>
+
+              <TouchableOpacity onPress={onDelete} activeOpacity={0.92} style={[styles.docActionBtn, styles.docActionBtnRed]}>
+                <Ionicons name="trash-outline" size={18} color="#fff" />
+                <Text style={styles.docActionText}>Borrar</Text>
               </TouchableOpacity>
             </View>
 
@@ -575,16 +576,34 @@ const styles = StyleSheet.create({
   },
   label: { fontWeight: '800', marginTop: 8, marginBottom: 6, color: '#111' },
   kvRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  btn: {
-    backgroundColor: '#0a7',
-    borderRadius: 10,
+
+  // ⬇️ estilos de botonera de DETALLE (renombrados)
+  docActionsRow: {
+    flexDirection: 'row',
+    gap: 10,
+    marginTop: 10,
+  },
+  docActionBtn: {
+    flex: 1,
+    minHeight: 48,
+    borderRadius: 12,
+    paddingHorizontal: 14,
     paddingVertical: 12,
     alignItems: 'center',
     justifyContent: 'center',
     flexDirection: 'row',
-    gap: 6,
+    gap: 8,
+    shadowColor: '#000',
+    shadowOpacity: 0.12,
+    shadowRadius: 4,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 3,
   },
-  btnText: { color: '#fff', fontWeight: '800' },
+  docActionBtnGreen: { backgroundColor: '#0a7' },
+  docActionBtnGray:  { backgroundColor: '#6b7280' },
+  docActionBtnRed:   { backgroundColor: '#b91c1c' },
+  docActionText: { color: '#fff', fontWeight: '900', fontSize: 14 },
+  // ⬆️ fin
 });
 
 const chipStyles = StyleSheet.create({

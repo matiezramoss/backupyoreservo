@@ -22,7 +22,7 @@ export default function ResetPasswordScreen() {
 
   return (
     <View style={{ flex: 1, padding: 16 }}>
-      <Text style={styles.title}>Recuperar contraseña</Text>
+      {/* <Text style={styles.title}>Recuperar contraseña</Text> */}
       <Text style={styles.help}>
         Escribí tu email y te enviaremos un enlace para restablecerla.
       </Text>
