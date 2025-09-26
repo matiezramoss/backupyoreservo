@@ -1,14 +1,16 @@
 // src/navigation/UserStack.js
 import React from 'react';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
+
+// Tabs y pantallas de usuario
 import UserTabs from './UserTabs';
 import CheckoutScreen from '../isUser/screens/CheckoutScreen';
 import TorneosScreen from '../isUser/screens/TorneosScreen';
 import ComplejoDetalleScreen from '../isUser/screens/ComplejoDetalleScreen';
 
-// Owner
+// 👇 Owner (ya existen en tu repo)
+import OwnerPanelScreen from '../isOwner/OwnerPanelScreen';
 import OwnerStudioScreen from '../isOwner/OwnerStudioScreen';
-import CreateDocScreen from '../isOwner/CreateDocScreen';
 
 const Stack = createNativeStackNavigator();
 
@@ -21,18 +23,6 @@ export default function UserStack() {
         options={{ headerShown: false }}
       />
 
-      {/* Owner Studio (visible desde menú si isOwner) */}
-      <Stack.Screen
-        name="OwnerPanel"
-        component={OwnerStudioScreen}
-        options={{ title: 'Owner Studio' }}
-      />
-      <Stack.Screen
-        name="OwnerCreateDoc"
-        component={CreateDocScreen}
-        options={{ title: 'Nuevo documento' }}
-      />
-
       <Stack.Screen
         name="Checkout"
         component={CheckoutScreen}
@@ -41,16 +31,32 @@ export default function UserStack() {
           headerTitleAlign: 'center',
         }}
       />
+
       <Stack.Screen
         name="Torneos"
         component={TorneosScreen}
-        options={{ title: 'Torneos y noticias' }}
+        options={{ title: 'Torneos' }}
       />
+
       <Stack.Screen
         name="ComplejoDetalle"
         component={ComplejoDetalleScreen}
-        options={{ title: 'Complejo' }}
+        options={{ title: 'Detalle del complejo' }}
       />
+
+      {/* ========= Rutas del OWNER accesibles desde el menú ========= */}
+      <Stack.Screen
+        name="OwnerPanel"
+        component={OwnerPanelScreen}
+        options={{ title: 'Owner Panel' }}
+      />
+
+      <Stack.Screen
+        name="OwnerStudio"
+        component={OwnerStudioScreen}
+        options={{ title: 'Owner Studio' }}
+      />
+      {/* ============================================================ */}
     </Stack.Navigator>
   );
 }

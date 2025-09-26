@@ -6,7 +6,9 @@ import { useRoute } from '@react-navigation/native';
 import {
   findMyAdminComplejoId,
   subscribeReservasByDate,
-  createReservaAdmin
+  createReservaAdmin,
+  getComplejoOnce,
+  capacidadTipo
 } from '../../services/adminScope';
 
 const TYPES = [5, 6, 7, 11];
@@ -26,7 +28,10 @@ export default function AdminReservasScreen() {
 
   const [date, setDate] = useState(new Date());
   const [tipo, setTipo] = useState(5);
-  const [busyMap, setBusyMap] = useState({}); // hora -> { ocupado, reserva? }
+  const [cx, setCx] = useState(null);
+
+  // mapa: hora → count ocupadas
+  const [countsByHour, setCountsByHour] = useState({});
 
   const [email, setEmail] = useState('');
   const [name, setName] = useState('');
@@ -34,39 +39,54 @@ export default function AdminReservasScreen() {
 
   const dateStr = useMemo(() => fmtDate(date), [date]);
 
-  // resolver complejo si no llegó por params
   useEffect(() => {
     (async () => {
-      if (!complexId) {
-        const id = await findMyAdminComplejoId();
-        if (!id) return Alert.alert('Admin', 'Tu usuario no está asignado a ningún complejo (users.adminOf).');
-        setComplexId(id);
+      const id = complexId || await findMyAdminComplejoId();
+      if (!id) {
+        Alert.alert('Admin', 'Tu usuario no está asignado a ningún complejo (users.adminOf).');
+        return;
       }
+      setComplexId(id);
+      const c = await getComplejoOnce(id);
+      setCx(c);
     })();
-  }, [complexId]);
+  }, []);
 
-  // suscripción a reservas del día
+  // suscripción a reservas del día → counts por hora
   useEffect(() => {
     if (!complexId) return;
     const unsub = subscribeReservasByDate(complexId, dateStr, (rows) => {
       const map = {};
       rows.forEach((r) => {
         if (Number(r.tipo) === Number(tipo)) {
-          map[r.hora] = { ocupado: true, reserva: r };
+          map[r.hora] = (map[r.hora] || 0) + 1;
         }
       });
-      setBusyMap(map);
+      setCountsByHour(map);
     }, (err) => Alert.alert('Error', String(err?.message || err)));
     return () => unsub && unsub();
   }, [complexId, dateStr, tipo]);
 
-  const times = useMemo(() => HOURS.map(h => ({ hora: h, ocupado: !!busyMap[h]?.ocupado })), [busyMap]);
+  const cap = capacidadTipo(cx, tipo); // cuántas canchas existen de ese tipo
+  const slots = useMemo(() => {
+    return HOURS.map(h => {
+      const ocupadas = countsByHour[h] || 0;
+      const libres = Math.max(cap - ocupadas, 0);
+      return { hora: h, ocupadas, libres, disponible: libres > 0 };
+    });
+  }, [countsByHour, cap]);
 
   const nextDay = () => setDate(d => addDays(d, 1));
   const prevDay = () => setDate(d => addDays(d, -1));
 
   const onCreate = async (hora) => {
     try {
+      // validar disponibilidad runtime
+      const ocupadas = countsByHour[hora] || 0;
+      if (ocupadas >= cap) {
+        Alert.alert('Sin cupo', 'No hay canchas disponibles en ese horario.');
+        return;
+      }
       await createReservaAdmin({
         complexId, fecha: dateStr, hora, tipo,
         email, name, phone,
@@ -111,21 +131,22 @@ export default function AdminReservasScreen() {
         <TextInput style={s.input} placeholder="email (opcional)" value={email} onChangeText={setEmail} autoCapitalize="none" />
         <TextInput style={s.input} placeholder="Nombre y apellido" value={name} onChangeText={setName} />
         <TextInput style={s.input} placeholder="Teléfono" value={phone} onChangeText={setPhone} keyboardType="phone-pad" />
+        <Text style={{ color: '#666' }}>Capacidad tipo {tipo}: {cap || 0}</Text>
       </View>
 
       {/* Grilla de horas */}
       <FlatList
-        data={times}
+        data={slots}
         keyExtractor={(it) => it.hora}
         ItemSeparatorComponent={() => <View style={{ height: 8 }} />}
         contentContainerStyle={{ padding: 14, paddingBottom: 24 }}
         renderItem={({ item }) => {
-          const libre = !item.ocupado;
+          const libre = item.disponible;
           return (
             <View style={s.row}>
               <Text style={s.hora}>{item.hora}</Text>
               <Text style={[s.badge, { backgroundColor: libre ? '#e9f8f0' : '#fdecea', color: libre ? '#0a7' : '#b42318' }]}>
-                {libre ? 'Libre' : 'Ocupado'}
+                {libre ? `Libre (${item.libres})` : `Ocupado (${item.ocupadas}/${cap})`}
               </Text>
               <TouchableOpacity
                 disabled={!libre}

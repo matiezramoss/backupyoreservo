@@ -30,15 +30,39 @@ export default function HamburgerMenu() {
     setOpen(false);
     navigation.navigate('UserTabs', { screen: 'Complejos', params: { openSearch: true } });
   };
+
   const onPressTorneos = () => {
     setOpen(false);
     navigation.navigate('Torneos');
   };
+
+  // Navega a la screen del owner sin romper nada:
+  // busca en el navigator actual y va subiendo a los padres
+  // hasta encontrar alguna de las rutas conocidas.
   const onPressOwnerStudio = () => {
     setOpen(false);
-    // 👇 El nombre de la screen registrada en UserStack
-    navigation.navigate('OwnerPanel');
+
+    const candidateNames = ['OwnerPanel', 'OwnerPanelScreen', 'OwnerStudio', 'OwnerStudioScreen'];
+
+    let nav = navigation;
+    for (let i = 0; i < 4 && nav; i += 1) {
+      const state = nav.getState?.();
+      const routeNames = state?.routeNames || [];
+      const found = candidateNames.find((n) => routeNames.includes(n));
+      if (found) {
+        nav.navigate(found);
+        return;
+      }
+      nav = nav.getParent?.();
+    }
+
+    // Si no encontró ninguna (no debería pasar si registraste la screen en UserStack),
+    // no hacemos nada más que dejar un aviso silencioso.
+    console.warn(
+      '[HamburgerMenu] No se encontró ninguna screen de Owner (OwnerPanel/OwnerStudio) en los navegadores montados.'
+    );
   };
+
   const onPressLogout = async () => {
     setOpen(false);
     await signOut();

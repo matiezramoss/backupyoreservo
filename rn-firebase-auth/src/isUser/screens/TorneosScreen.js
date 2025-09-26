@@ -1,135 +1,86 @@
 // src/isUser/screens/TorneosScreen.js
-import React, { useEffect, useState } from 'react';
-import { View, Text, FlatList, ActivityIndicator, StyleSheet } from 'react-native';
-import { collection, onSnapshot } from 'firebase/firestore';
+import React, { useEffect, useMemo, useState } from 'react';
+import { View, Text, ActivityIndicator, FlatList, TouchableOpacity, Image, StyleSheet } from 'react-native';
+import { collection, onSnapshot, orderBy, query } from 'firebase/firestore';
 import { db } from '../../services/firebase';
+import { useNavigation } from '@react-navigation/native';
 
-function normalizeItem(d) {
-  const data = d.data() || {};
-  const title =
-    data.title ??
-    data.titulo ??
-    (typeof data.noticias === 'string' ? data.noticias : 'Sin título');
-
-  const summary =
-    data.summary ??
-    data.descripcion ??
-    data.subtitle ??
-    (typeof data.text === 'string' ? data.text : '');
-
-  // createdAt puede ser Timestamp o string; lo normalizamos a millis cuando se pueda
-  let createdAtMs = null;
-  const ca = data.createdAt;
-  if (ca && typeof ca === 'object' && typeof ca.toMillis === 'function') {
-    createdAtMs = ca.toMillis();
-  } else if (typeof ca === 'number') {
-    createdAtMs = ca;
-  } else if (typeof ca === 'string') {
-    const t = Date.parse(ca);
-    createdAtMs = Number.isFinite(t) ? t : null;
-  }
-
-  return {
-    id: d.id,
-    title: String(title || 'Sin título'),
-    summary: summary ? String(summary) : '',
-    createdAtMs,
-    type: data.type ?? 'general',
-  };
-}
+const PLACEHOLDER = 'https://placehold.co/640x360.png?text=News';
 
 export default function TorneosScreen() {
+  const navigation = useNavigation();
   const [items, setItems] = useState(null);
-  const [err, setErr] = useState(null);
 
   useEffect(() => {
-    const unsub = onSnapshot(
-      collection(db, 'news'),
-      (snap) => {
-        const rows = snap.docs.map(normalizeItem);
-        // Orden descendente por fecha (los que no tienen createdAt quedan al final)
-        rows.sort((a, b) => {
-          const am = a.createdAtMs ?? -Infinity;
-          const bm = b.createdAtMs ?? -Infinity;
-          return bm - am;
-        });
-        setItems(rows);
-      },
-      (e) => setErr(e)
-    );
+    const qref = query(collection(db, 'news'), orderBy('createdAt', 'desc'));
+    const unsub = onSnapshot(qref, (sn) => {
+      const arr = sn.docs.map(d => ({ id: d.id, ...d.data() }));
+      setItems(arr);
+    });
     return unsub;
   }, []);
 
-  if (!items && !err) {
+  const data = useMemo(() => {
+    if (!Array.isArray(items)) return [];
+    // filtrar visibles/activos si existen esos flags
+    return items.filter(x => x?.isActive !== false && x?.active !== false && x?.visible !== false);
+  }, [items]);
+
+  if (!items) {
     return (
-      <View style={styles.center}>
+      <View style={s.center}>
         <ActivityIndicator />
         <Text style={{ marginTop: 8 }}>Cargando…</Text>
       </View>
     );
   }
 
-  if (err) {
+  if (!data.length) {
     return (
-      <View style={styles.center}>
-        <Text style={{ fontWeight: '700' }}>Ups, algo falló</Text>
-        <Text style={{ marginTop: 6, color: '#666' }}>
-          {err?.message || 'Error desconocido'}
-        </Text>
-      </View>
-    );
-  }
-
-  if (!items?.length) {
-    return (
-      <View style={styles.center}>
-        <Text style={{ fontWeight: '700' }}>No hay noticias aún</Text>
-        <Text style={{ marginTop: 6, color: '#666' }}>
-          Cuando cargues torneos o sorteos en /news, aparecerán acá.
-        </Text>
+      <View style={s.center}>
+        <Text style={{ fontWeight: '800' }}>Sin noticias</Text>
+        <Text style={{ color: '#666', marginTop: 6 }}>Pronto habrá novedades.</Text>
       </View>
     );
   }
 
   return (
     <FlatList
-      data={items}
-      contentContainerStyle={{ paddingVertical: 8 }}
+      data={data}
       keyExtractor={(it) => it.id}
-      renderItem={({ item }) => (
-        <View style={styles.card}>
-          <Text style={styles.title}>{item.title}</Text>
-          {!!item.summary && <Text style={styles.summary}>{item.summary}</Text>}
-          {!!item.type && <Text style={styles.badge}>{item.type}</Text>}
-        </View>
-      )}
+      contentContainerStyle={{ padding: 12, paddingBottom: 24 }}
+      ItemSeparatorComponent={() => <View style={{ height: 10 }} />}
+      renderItem={({ item }) => {
+        const img = typeof item.image === 'string' && item.image ? item.image
+          : (typeof item.photoUrl === 'string' && item.photoUrl ? item.photoUrl : PLACEHOLDER);
+        return (
+          <TouchableOpacity
+            onPress={() => navigation.navigate('NewsDetail', { id: item.id })}
+            activeOpacity={0.9}
+            style={s.card}
+          >
+            <Image source={{ uri: img }} style={s.img} />
+            <View style={{ padding: 10 }}>
+              <Text style={s.title} numberOfLines={2}>{item.title || 'Sin título'}</Text>
+              {!!item.summary && <Text style={s.summary} numberOfLines={2}>{item.summary}</Text>}
+              {!!item.createdAt && (
+                <Text style={s.meta}>
+                  {new Date(item.createdAt).toLocaleDateString()}
+                </Text>
+              )}
+            </View>
+          </TouchableOpacity>
+        );
+      }}
     />
   );
 }
 
-const styles = StyleSheet.create({
+const s = StyleSheet.create({
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  card: {
-    backgroundColor: '#fff',
-    marginHorizontal: 12,
-    marginVertical: 6,
-    padding: 12,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: '#eee',
-  },
-  title: { fontSize: 16, fontWeight: '800', color: '#111' },
-  summary: { marginTop: 6, color: '#333' },
-  badge: {
-    alignSelf: 'flex-start',
-    marginTop: 8,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: '#0a7',
-    color: '#0a7',
-    fontWeight: '700',
-    fontSize: 12,
-  },
+  card: { backgroundColor: '#fff', borderRadius: 12, borderWidth: 1, borderColor: '#eee', overflow: 'hidden' },
+  img: { width: '100%', height: 160, backgroundColor: '#f2f2f2' },
+  title: { fontWeight: '900', color: '#111', fontSize: 16 },
+  summary: { marginTop: 4, color: '#555' },
+  meta: { marginTop: 6, color: '#888', fontSize: 12 },
 });

@@ -26,14 +26,6 @@ const parseYmd = (ymd) => {
   return new Date(y, (m || 1) - 1, d || 1);
 };
 
-// 👇 NUEVO: formateo local YYYY-MM-DD (sin UTC)
-const ymdLocal = (d) => {
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, '0');
-  const dd = String(d.getDate()).padStart(2, '0');
-  return `${y}-${m}-${dd}`;
-};
-
 function getNextDays(n = 14) {
   const arr = [];
   const today = new Date();
@@ -41,7 +33,7 @@ function getNextDays(n = 14) {
     const d = new Date(today);
     d.setDate(d.getDate() + i);
     arr.push({
-      key: ymdLocal(d),                 // 👈 antes: toISOString().split('T')[0]
+      key: d.toISOString().split('T')[0], // YYYY-MM-DD
       date: d,
       dayName: DAYS_ES[d.getDay()],
       dayNum: d.getDate(),
@@ -74,6 +66,38 @@ function DayItem({ item, selected, onPress }) {
     </TouchableOpacity>
   );
 }
+
+/* -------------------- helpers de precio por tipo -------------------- */
+function parseNumberLoose(v) {
+  if (typeof v === 'number' && Number.isFinite(v)) return v;
+  if (typeof v === 'string') {
+    // quita símbolos y miles, conserva decimales
+    const cleaned = v.replace(/[^\d.,]/g, '').replace(/\./g, '').replace(',', '.');
+    const num = Number(cleaned);
+    if (Number.isFinite(num)) return num;
+  }
+  return null;
+}
+
+function pickPriceForTipo(complejo, tipo) {
+  // intenta priceByType (keys "5", "6", "7", "11")
+  const map = complejo?.priceByType || null;
+  if (map && (String(tipo) in map || tipo in map)) {
+    const val = map[String(tipo)] ?? map[tipo];
+    const n = parseNumberLoose(val);
+    if (n !== null) return n;
+  }
+  // fallback a price general del complejo
+  const n2 = parseNumberLoose(complejo?.price);
+  if (n2 !== null) return n2;
+
+  return null; // sin precio
+}
+
+function formatArs(n) {
+  try { return '$' + Number(n).toLocaleString('es-AR'); } catch { return `$${n}`; }
+}
+/* ------------------------------------------------------------------- */
 
 export default function DisponibilidadScreen() {
   const navigation = useNavigation();
@@ -132,13 +156,19 @@ export default function DisponibilidadScreen() {
               : (c.tipos.includes(tipo) ? 1 : 0);
             const count = await contarReservas({ complejoId: c.id, fecha, tipo, hora });
             const disponibles = Math.max(totalTipo - count, 0);
+
+            // 👇 precio por tipo desde la BDD (priceByType) con fallback a price general
+            const priceNum = pickPriceForTipo(c, tipo);
+            const priceLabel = priceNum != null ? formatArs(priceNum) : '';
+
             return {
               id: c.id,
               name: c.name || 'Sin nombre',
               address: c.address || '—',
               phone: c.phone || '',
               photoUrl: c.photoUrl || '',
-              price: c.price || '',        // 👈 precio de la BDD para la tarjeta/checkout
+              priceNum,           // numérico (para usos futuros)
+              priceLabel,         // string formateado para UI
               disponibles,
               totalTipo,
             };
@@ -268,7 +298,7 @@ export default function DisponibilidadScreen() {
 
   const renderItem = ({ item }) => {
     const disponible = item.disponibles > 0;
-    const priceLabel = item.price ? (/^\$/.test(item.price) ? item.price : `$${item.price}`) : '';
+    const priceLabel = item.priceLabel || '';
     return (
       <View style={styles.card}>
         {/* fila nombre + precio */}
@@ -295,7 +325,9 @@ export default function DisponibilidadScreen() {
               fecha,
               hora,
               tipo,
-              price: item.price || '',
+              // 👇 mandamos el mismo label (UI) y, por si lo necesitás luego, el numérico
+              price: priceLabel,
+              priceNum: item.priceNum ?? null,
             })}
             style={styles.reserveBtn}
             activeOpacity={0.9}
