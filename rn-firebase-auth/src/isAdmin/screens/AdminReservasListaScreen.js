@@ -1,97 +1,145 @@
-// src/isAdmin/screens/AdminReservasListaScreen.js
-import React, { useEffect, useMemo, useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, TextInput, FlatList, Alert } from 'react-native';
-import Ionicons from '@expo/vector-icons/Ionicons';
-import { useAuth } from '../../context/AuthProvider';
-import {
-  dformat, findMyAdminComplexId, subscribeReservasByDate,
-  updateReservaAdmin, deleteReservaAdmin
-} from '../../services/adminScope';
+import React, { useEffect, useState } from 'react';
+import { View, Text, StyleSheet, FlatList, ActivityIndicator, TouchableOpacity, Alert } from 'react-native';
+import { useNavigation } from '@react-navigation/native';
+import { collection, onSnapshot, query, where, orderBy } from 'firebase/firestore';
+import { db, auth } from '../../services/firebase';
+import { signOut } from 'firebase/auth';
 
-export default function AdminReservasListaScreen() {
-  const { user } = useAuth?.() || {};
-  const [complexId, setComplexId] = useState(null);
-  const [date, setDate] = useState(new Date());
-  const dateStr = useMemo(() => dformat.fmtDate(date), [date]);
-  const [rows, setRows] = useState([]);
+const ACCENT = '#0a7';
+const pad2 = (n) => String(n).padStart(2, '0');
+const dateToISO = (d) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+const normalizeHora = (h) => {
+  const m = String(h).match(/^(\d{1,2}):(\d{2})$/);
+  if (!m) return h;
+  return `${pad2(Number(m[1]))}:${m[2]}`;
+};
+
+export default function AdminReservasListaScreen({ route }) {
+  const navigation = useNavigation();
+  const { complexId, scope = 'today' } = route.params || {};
+  const [loading, setLoading] = useState(true);
+  const [reservas, setReservas] = useState([]);
+
+  // Header: back seguro + salir
+  useEffect(() => {
+    const safeBack = () => {
+      const state = navigation.getState();
+      const canBack = navigation.canGoBack() && state?.index > 0;
+      if (canBack) navigation.goBack();
+      else navigation.navigate('AdminHome');
+    };
+    navigation.setOptions({
+      title: scope === 'future' ? 'Próximas reservas' : 'Registro del día',
+      headerLeft: () => (
+        <TouchableOpacity onPress={safeBack}>
+          <Text style={{ color: ACCENT, fontWeight: '800' }}>{'‹  Panel'}</Text>
+        </TouchableOpacity>
+      ),
+      headerRight: () => (
+        <TouchableOpacity
+          onPress={async () => {
+            try { await signOut(auth); } catch (e) {
+              Alert.alert('No pudimos salir', e?.message || 'Intentá de nuevo');
+            }
+          }}
+        >
+          <Text style={{ fontWeight: '800' }}>Salir</Text>
+        </TouchableOpacity>
+      ),
+    });
+  }, [navigation, scope]);
 
   useEffect(() => {
-    (async () => {
-      const id = await findMyAdminComplexId(user?.uid);
-      if (!id) return Alert.alert('Admin', 'Tu usuario no está asignado a ningún complejo.');
-      setComplexId(id);
-    })();
-  }, [user?.uid]);
+    if (!complexId) { setLoading(false); return; }
 
-  useEffect(() => {
-    if (!complexId) return;
-    const unsub = subscribeReservasByDate(complexId, dateStr, setRows, (e) => Alert.alert('Error', String(e?.message || e)));
+    const hoy = new Date();
+    const hoyISO = dateToISO(hoy);
+    const mañanaISO = dateToISO(new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate() + 1));
+
+    let qref;
+    if (scope === 'future') {
+      // Desde mañana en adelante
+      qref = query(
+        collection(db, 'complejos', complexId, 'reservas'),
+        where('fecha', '>', mañanaISO),
+        orderBy('fecha', 'asc'),
+        orderBy('hora', 'asc')
+      );
+    } else {
+      // Solo hoy
+      qref = query(
+        collection(db, 'complejos', complexId, 'reservas'),
+        where('fecha', '==', hoyISO),
+        orderBy('hora', 'asc')
+      );
+    }
+
+    const unsub = onSnapshot(qref, (sn) => {
+      const arr = sn.docs.map((d) => ({ id: d.id, ...d.data() }));
+      setReservas(arr);
+      setLoading(false);
+    }, (err) => {
+      console.error(err);
+      setLoading(false);
+    });
     return unsub;
-  }, [complexId, dateStr]);
-
-  async function onDelete(id) {
-    try {
-      await deleteReservaAdmin(complexId, id);
-    } catch (e) {
-      Alert.alert('Error', String(e?.message || e));
-    }
-  }
-
-  // edición simple: cambiar hora/tipo con inputs inline
-  async function onSave(item) {
-    try {
-      await updateReservaAdmin(complexId, item.id, { hora: item.hora, tipo: Number(item.tipo) });
-    } catch (e) {
-      Alert.alert('Error', String(e?.message || e));
-    }
-  }
+  }, [complexId, scope]);
 
   return (
-    <View style={{ flex: 1 }}>
-      <View style={s.header}>
-        <Text style={s.title}>Reservas del {dateStr}</Text>
-      </View>
-      <FlatList
-        contentContainerStyle={{ padding: 14, gap: 10 }}
-        data={rows}
-        keyExtractor={(it) => it.id}
-        renderItem={({ item, index }) => (
-          <View style={s.row}>
-            <View style={{ flex: 1 }}>
-              <Text style={s.primary}>{item.hora} • Tipo {item.tipo}</Text>
-              <Text style={s.muted}>{item.customerName || '—'} {item.customerPhone ? `• ${item.customerPhone}` : ''}</Text>
-            </View>
-            <TextInput
-              style={[s.kbd, { minWidth: 64 }]}
-              value={String(item.hora)}
-              onChangeText={(v) => setRows(arr => arr.map((r, i) => i === index ? { ...r, hora: v } : r))}
-            />
-            <TextInput
-              style={[s.kbd, { minWidth: 40 }]}
-              value={String(item.tipo)}
-              keyboardType="number-pad"
-              onChangeText={(v) => setRows(arr => arr.map((r, i) => i === index ? { ...r, tipo: v } : r))}
-            />
-            <TouchableOpacity style={[s.btn, { backgroundColor: '#0a7' }]} onPress={() => onSave(rows[index])}>
-              <Ionicons name="save-outline" size={16} color="#fff" />
-            </TouchableOpacity>
-            <TouchableOpacity style={[s.btn, { backgroundColor: '#b91c1c' }]} onPress={() => onDelete(item.id)}>
-              <Ionicons name="trash-outline" size={16} color="#fff" />
-            </TouchableOpacity>
-          </View>
-        )}
-        ItemSeparatorComponent={() => <View style={{ height: 0 }} />}
-      />
+    <View style={{ flex: 1, padding: 12 }}>
+      {loading ? (
+        <View style={{ marginTop: 16, alignItems: 'center' }}>
+          <ActivityIndicator /><Text style={{ marginTop: 8 }}>Cargando…</Text>
+        </View>
+      ) : (
+        <FlatList
+          data={reservas}
+          keyExtractor={(it) => it.id}
+          contentContainerStyle={{ paddingVertical: 8 }}
+          ItemSeparatorComponent={() => <View style={{ height: 10 }} />}
+          renderItem={({ item }) => {
+            const [yyyy, mm, dd] = String(item.fecha).split('-');
+            const dm = `${dd}/${mm}`;
+            const hora = normalizeHora(item.hora);
+            const tipo = item.tipo;
+            const nombre = item.fullName || item.nombre || item.displayName || 'Sin nombre';
+            const tel = item.telefono || item.phone || '';
+            return (
+              <View style={s.reservaCard}>
+                <View style={{ width: 64, alignItems: 'center' }}>
+                  <Text style={s.hora}>{hora}</Text>
+                  <Text style={s.fechaSm}>{dm}</Text>
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={s.titleLine}>
+                    <Text style={{ fontWeight: '900' }}>Tipo {tipo}</Text>
+                    <Text> — {nombre}</Text>
+                  </Text>
+                  {!!tel && <Text style={s.muted}>{tel}</Text>}
+                </View>
+                <View style={[s.badge, { backgroundColor: '#e6f6ec' }]}>
+                  <Text style={[s.badgeTxt, { color: ACCENT }]}>{item.estado || 'confirmada'}</Text>
+                </View>
+              </View>
+            );
+          }}
+          ListEmptyComponent={
+            <Text style={{ color: '#666', textAlign: 'center', marginTop: 12 }}>
+              {scope === 'future' ? 'No hay próximas reservas.' : 'Sin reservas hoy.'}
+            </Text>
+          }
+        />
+      )}
     </View>
   );
 }
 
 const s = StyleSheet.create({
-  header: { paddingHorizontal: 14, paddingVertical: 12, backgroundColor: '#fff', borderBottomWidth: 1, borderBottomColor: '#eee' },
-  title: { fontSize: 18, fontWeight: '900', color: '#111' },
-  row: { backgroundColor: '#fff', borderWidth: 1, borderColor: '#eee', borderRadius: 12, padding: 10, flexDirection: 'row', alignItems: 'center', gap: 8 },
-  primary: { fontWeight: '900', color: '#111' },
-  muted: { color: '#6b7280' },
-  kbd: { paddingHorizontal: 8, paddingVertical: 6, borderWidth: 1, borderColor: '#e5e7eb', borderRadius: 8, backgroundColor: '#f7f7f7', fontWeight: '800' },
-  btn: { paddingHorizontal: 10, paddingVertical: 8, borderRadius: 10, marginLeft: 4 },
+  reservaCard: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: '#fff', borderRadius: 12, borderWidth: 1, borderColor: '#eee', padding: 12 },
+  hora: { fontWeight: '900', color: '#111', fontSize: 16 },
+  fechaSm: { color: '#888', fontSize: 12, fontWeight: '800' },
+  titleLine: { color: '#111' },
+  muted: { color: '#666', marginTop: 2 },
+  badge: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 999 },
+  badgeTxt: { fontWeight: '900' },
 });
