@@ -7,6 +7,7 @@ import UserTabs from './UserTabs';
 import CheckoutScreen from '../isUser/screens/CheckoutScreen';
 import TorneosScreen from '../isUser/screens/TorneosScreen';
 import ComplejoDetalleScreen from '../isUser/screens/ComplejoDetalleScreen';
+import NewsDetailScreen from '../isUser/screens/NewsDetailScreen'; // 👈 IMPORT NUEVO
 
 // 👇 Owner (ya existen en tu repo)
 import OwnerPanelScreen from '../isOwner/OwnerPanelScreen';
@@ -36,6 +37,13 @@ export default function UserStack() {
         name="Torneos"
         component={TorneosScreen}
         options={{ title: 'Torneos' }}
+      />
+
+      {/* 👇 NUEVA RUTA: detalle de noticia/torneo */}
+      <Stack.Screen
+        name="NewsDetailScreen"
+        component={NewsDetailScreen}
+        options={{ title: 'Detalle' }}
       />
 
       <Stack.Screen

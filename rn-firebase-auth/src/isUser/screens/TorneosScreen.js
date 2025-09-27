@@ -51,11 +51,18 @@ export default function TorneosScreen() {
       contentContainerStyle={{ padding: 12, paddingBottom: 24 }}
       ItemSeparatorComponent={() => <View style={{ height: 10 }} />}
       renderItem={({ item }) => {
-        const img = typeof item.image === 'string' && item.image ? item.image
+        const img = typeof item.image === 'string' && item.image
+          ? item.image
           : (typeof item.photoUrl === 'string' && item.photoUrl ? item.photoUrl : PLACEHOLDER);
+
+        const createdDate =
+          item.createdAt?.toDate?.() ? item.createdAt.toDate()
+          : (typeof item.createdAt === 'number' || typeof item.createdAt === 'string') ? new Date(item.createdAt)
+          : null;
+
         return (
           <TouchableOpacity
-            onPress={() => navigation.navigate('NewsDetail', { id: item.id })}
+            onPress={() => navigation.navigate('NewsDetailScreen', { id: item.id })}
             activeOpacity={0.9}
             style={s.card}
           >
@@ -63,9 +70,9 @@ export default function TorneosScreen() {
             <View style={{ padding: 10 }}>
               <Text style={s.title} numberOfLines={2}>{item.title || 'Sin título'}</Text>
               {!!item.summary && <Text style={s.summary} numberOfLines={2}>{item.summary}</Text>}
-              {!!item.createdAt && (
+              {!!createdDate && (
                 <Text style={s.meta}>
-                  {new Date(item.createdAt).toLocaleDateString()}
+                  {createdDate.toLocaleDateString()}
                 </Text>
               )}
             </View>

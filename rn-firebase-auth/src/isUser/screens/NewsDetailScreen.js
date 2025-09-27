@@ -15,14 +15,20 @@ export default function NewsDetailScreen() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    let mounted = true;
     (async () => {
       try {
+        if (!id) {
+          if (mounted) setItem(null);
+          return;
+        }
         const snap = await getDoc(doc(db, 'news', id));
-        setItem(snap.exists() ? { id: snap.id, ...snap.data() } : null);
+        if (mounted) setItem(snap.exists() ? { id: snap.id, ...snap.data() } : null);
       } finally {
-        setLoading(false);
+        if (mounted) setLoading(false);
       }
     })();
+    return () => { mounted = false; };
   }, [id]);
 
   if (loading) {
@@ -42,8 +48,14 @@ export default function NewsDetailScreen() {
     );
   }
 
-  const img = typeof item.image === 'string' && item.image ? item.image
+  const img = typeof item.image === 'string' && item.image
+    ? item.image
     : (typeof item.photoUrl === 'string' && item.photoUrl ? item.photoUrl : PLACEHOLDER);
+
+  const createdDate =
+    item.createdAt?.toDate?.() ? item.createdAt.toDate()
+    : (typeof item.createdAt === 'number' || typeof item.createdAt === 'string') ? new Date(item.createdAt)
+    : null;
 
   const onShare = async () => {
     try {
@@ -60,9 +72,9 @@ export default function NewsDetailScreen() {
       <View style={{ padding: 14, gap: 8 }}>
         <Text style={s.title}>{item.title || 'Sin título'}</Text>
         {!!item.summary && <Text style={s.summary}>{item.summary}</Text>}
-        {!!item.createdAt && (
+        {!!createdDate && (
           <Text style={s.meta}>
-            {new Date(item.createdAt).toLocaleString()}
+            {createdDate.toLocaleString()}
           </Text>
         )}
         {!!item.body && <Text style={s.body}>{item.body}</Text>}

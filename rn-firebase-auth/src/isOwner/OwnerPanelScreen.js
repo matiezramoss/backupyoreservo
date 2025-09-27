@@ -1,1081 +1,805 @@
-
-// // src/isOwner/OwnerPanelScreen.js
-// import React, { useMemo, useState } from 'react';
-// import {
-//   Alert,
-//   ScrollView,
-//   View,
-//   Text,
-//   TextInput,
-//   TouchableOpacity,
-//   StyleSheet,
-//   Switch,
-//   Platform,
-//   Modal,
-// } from 'react-native';
-// import Ionicons from '@expo/vector-icons/Ionicons';
-// import MapView, { Marker } from 'react-native-maps';
-
-// import {
-//   ownerRead,
-//   ownerSet,
-//   ownerReplace,
-//   ownerUpdateFields,
-//   ownerDelete,
-//   parseTiposCSV,
-//   parseCanchasMap,
-//   parseHorariosMap,
-// } from '../services/ownerFirestore';
-
-// import { useAuth } from '../context/AuthProvider';
-
-// // ———————————————————————————————————————————————
-// // Chips reutilizables
-// function Chip({ label, active, onPress, small }) {
-//   return (
-//     <TouchableOpacity
-//       onPress={onPress}
-//       style={[
-//         styles.chip,
-//         small && styles.chipSm,
-//         active ? styles.chipActive : styles.chipIdle,
-//       ]}
-//       activeOpacity={0.9}
-//     >
-//       <Text style={[styles.chipText, active && styles.chipTextActive]}>{label}</Text>
-//     </TouchableOpacity>
-//   );
-// }
-
-// // ———————————————————————————————————————————————
-// // Componente principal
-// export default function OwnerPanelScreen() {
-//   const { profile } = useAuth();
-
-//   const [tab, setTab] = useState('fs'); // 'fs' | 'cx' | 'news'
-//   // Gate simple: solo render si isOwner
-//   if (!profile?.isOwner) {
-//     return (
-//       <View style={styles.center}>
-//         <Text style={{ fontWeight: '800', fontSize: 16 }}>No autorizado</Text>
-//         <Text style={{ color: '#666', marginTop: 6, textAlign: 'center' }}>
-//           Tu usuario no tiene permisos de Owner.
-//         </Text>
-//       </View>
-//     );
-//   }
-
-
-//   return (
-//     <View style={{ flex: 1 }}>
-//       {/* Tabs */}
-//       <View style={styles.tabsRow}>
-//         <Chip label="Firestore" active={tab === 'fs'} onPress={() => setTab('fs')} />
-//         <Chip label="Complejo" active={tab === 'cx'} onPress={() => setTab('cx')} />
-//         <Chip label="News" active={tab === 'news'} onPress={() => setTab('news')} />
-//       </View>
-
-//       {tab === 'fs' && <FirestoreTab />}
-//       {tab === 'cx' && <ComplejoTab />}
-//       {tab === 'news' && <NewsTab />}
-//     </View>
-//   );
-// }
-
-// // ———————————————————————————————————————————————
-// // TAB 1 — Explorador Firestore (Owner)
-// function FirestoreTab() {
-//   const [colPath, setColPath] = useState('complejos');
-//   const [docId, setDocId] = useState('');
-//   const [json, setJson] = useState('{\n\n}');
-//   const [list, setList] = useState([]);
-//   const [selected, setSelected] = useState(null);
-
-//   const read = async () => {
-//     try {
-//       const r = await ownerRead(colPath, docId || undefined);
-//       if (Array.isArray(r)) {
-//         setList(r);
-//         setSelected(null);
-//       } else {
-//         setList([]);
-//         setSelected(r);
-//       }
-//     } catch (e) {
-//       Alert.alert('Error', String(e?.message || e));
-//     }
-//   };
-
-//   const upsertMerge = async () => {
-//     try {
-//       const data = JSON.parse(json || '{}');
-//       const id = await ownerSet(colPath, docId || undefined, data);
-//       setDocId(id);
-//       Alert.alert('OK', `Guardado (merge) — id: ${id}`);
-//     } catch (e) {
-//       Alert.alert('Error', String(e?.message || e));
-//     }
-//   };
-
-//   const replaceAll = async () => {
-//     try {
-//       if (!docId) throw new Error('Necesitás Document ID para reemplazar (set).');
-//       const data = JSON.parse(json || '{}');
-//       await ownerReplace(colPath, docId, data);
-//       Alert.alert('OK', 'Reemplazado (set).');
-//     } catch (e) {
-//       Alert.alert('Error', String(e?.message || e));
-//     }
-//   };
-
-//   const del = async () => {
-//     try {
-//       if (!docId) throw new Error('Necesitás Document ID para borrar.');
-//       await ownerDelete(colPath, docId);
-//       setSelected(null);
-//       setList([]);
-//       Alert.alert('OK', 'Documento borrado.');
-//     } catch (e) {
-//       Alert.alert('Error', String(e?.message || e));
-//     }
-//   };
-
-//   return (
-//     <ScrollView contentContainerStyle={styles.panel}>
-//       <Text style={styles.h1}>Explorador Firestore (owner)</Text>
-
-//       <Text style={styles.label}>Collection path</Text>
-//       <TextInput
-//         style={styles.input}
-//         value={colPath}
-//         onChangeText={setColPath}
-//         placeholder="p.ej., complejos / news / users"
-//         autoCapitalize="none"
-//       />
-
-//       <Text style={styles.label}>Document ID (opcional)</Text>
-//       <TextInput
-//         style={styles.input}
-//         value={docId}
-//         onChangeText={setDocId}
-//         placeholder="(auto-id si vacío)"
-//         autoCapitalize="none"
-//       />
-
-//       <Text style={styles.label}>JSON</Text>
-//       <TextInput
-//         style={[styles.input, { height: 160 }]}
-//         value={json}
-//         onChangeText={setJson}
-//         multiline
-//         autoCapitalize="none"
-//       />
-
-//       <View style={{ flexDirection: 'row', gap: 10, marginTop: 10 }}>
-//         <TouchableOpacity onPress={read} style={[styles.btn, styles.btnOk]}>
-//           <Text style={styles.btnText}>Leer</Text>
-//         </TouchableOpacity>
-//         <TouchableOpacity onPress={upsertMerge} style={[styles.btn, styles.btnOk]}>
-//           <Text style={styles.btnText}>Crear/Actualizar (merge)</Text>
-//         </TouchableOpacity>
-//       </View>
-
-//       <View style={{ flexDirection: 'row', gap: 10, marginTop: 10 }}>
-//         <TouchableOpacity onPress={replaceAll} style={[styles.btn, styles.btnGray]}>
-//           <Text style={styles.btnText}>Reemplazar (set)</Text>
-//         </TouchableOpacity>
-//         <TouchableOpacity onPress={del} style={[styles.btn, styles.btnDanger]}>
-//           <Text style={styles.btnText}>Borrar</Text>
-//         </TouchableOpacity>
-//       </View>
-
-//       {/* Resultado */}
-//       {!!list.length && (
-//         <View style={{ marginTop: 16 }}>
-//           <Text style={styles.label}>Resultados ({list.length})</Text>
-//           {list.map((it) => (
-//             <View key={it.id} style={styles.card}>
-//               <Text style={{ fontWeight: '800' }}>{it.id}</Text>
-//               <Text style={{ color: '#666', marginTop: 6 }}>
-//                 {JSON.stringify(it, null, 2)}
-//               </Text>
-//               <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}>
-//                 <Chip
-//                   small
-//                   label="Seleccionar"
-//                   onPress={() => {
-//                     setDocId(it.id);
-//                     setSelected(it);
-//                     setJson(JSON.stringify(it, null, 2));
-//                   }}
-//                   active
-//                 />
-//                 <Chip
-//                   small
-//                   label={it?.isActive ? 'Activo: sí' : 'Activo: no'}
-//                   onPress={async () => {
-//                     try {
-//                       await ownerUpdateFields(colPath, it.id, { isActive: !it?.isActive });
-//                       Alert.alert('OK', 'Toggled isActive');
-//                     } catch (e) {
-//                       Alert.alert('Error', String(e?.message || e));
-//                     }
-//                   }}
-//                 />
-//               </View>
-//             </View>
-//           ))}
-//         </View>
-//       )}
-
-//       {!!selected && !list.length && (
-//         <View style={{ marginTop: 16 }}>
-//           <Text style={styles.label}>Documento</Text>
-//           <View style={styles.card}>
-//             <Text style={{ fontWeight: '800' }}>{selected?.id || '(sin id)'}</Text>
-//             <Text style={{ color: '#666', marginTop: 6 }}>
-//               {JSON.stringify(selected, null, 2)}
-//             </Text>
-//             <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}>
-//               <Chip
-//                 small
-//                 label={selected?.isActive ? 'Activo: sí' : 'Activo: no'}
-//                 onPress={async () => {
-//                   try {
-//                     await ownerUpdateFields(colPath, selected.id, {
-//                       isActive: !selected?.isActive,
-//                     });
-//                     Alert.alert('OK', 'Toggled isActive');
-//                   } catch (e) {
-//                     Alert.alert('Error', String(e?.message || e));
-//                   }
-//                 }}
-//               />
-//             </View>
-//           </View>
-//         </View>
-//       )}
-//     </ScrollView>
-//   );
-// }
-
-// // ———————————————————————————————————————————————
-// // TAB 2 — Crear/editar Complejo con chips
-// function ComplejoTab() {
-//   // Campos base
-//   const [cx, setCx] = useState({
-//     name: '',
-//     address: '',
-//     phone: '',
-//     photoUrl: '',
-//     lat: '',
-//     lng: '',
-//     tipos: '', // CSV 5,7,11
-//     canchas: '', // "5:1,7:2"
-//     horarios: '', // "5:20:00|21:00,7:19:00|20:00"
-//     isActive: true,
-//   });
-
-//   // Chips Tipo
-//   const tiposPosibles = [5, 6, 7, 11];
-//   const currentTipos = useMemo(() => parseTiposCSV(cx.tipos), [cx.tipos]);
-
-//   const toggleTipo = (t) => {
-//     const set = new Set(currentTipos);
-//     if (set.has(t)) set.delete(t);
-//     else set.add(t);
-//     const csv = Array.from(set).sort((a, b) => a - b).join(',');
-//     setCx((s) => ({ ...s, tipos: csv }));
-//   };
-
-//   // Mini mapa para facilitar coords
-//   const [mapOpen, setMapOpen] = useState(false);
-//   const center = useMemo(
-//     () => ({
-//       latitude: Number(cx.lat || -32.95),
-//       longitude: Number(cx.lng || -60.65),
-//       latitudeDelta: 0.02,
-//       longitudeDelta: 0.02,
-//     }),
-//     [cx.lat, cx.lng]
-//   );
-
-//   const pickOnMap = (e) => {
-//     const { latitude, longitude } = e.nativeEvent.coordinate;
-//     setCx((s) => ({ ...s, lat: String(latitude), lng: String(longitude) }));
-//     setMapOpen(false);
-//   };
-
-//   // Guardar
-//   const save = async () => {
-//     try {
-//       // Validación mínima
-//       if (!cx.name?.trim()) throw new Error('Nombre es requerido');
-//       const lat = Number(cx.lat);
-//       const lng = Number(cx.lng);
-//       if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
-//         throw new Error('Lat/Lng inválidos');
-//       }
-
-//       const payload = {
-//         name: cx.name?.trim(),
-//         address: cx.address?.trim() || '',
-//         phone: cx.phone?.trim() || '',
-//         photoUrl: cx.photoUrl?.trim() || '',
-//         direccionGeo: { _lat: lat, _long: lng }, // compatible con tu getLatLng
-//         direccion: { lat, lng },
-//         tipos: parseTiposCSV(cx.tipos),
-//         canchas: parseCanchasMap(cx.canchas),
-//         horariosBase: parseHorariosMap(cx.horarios),
-//         isActive: !!cx.isActive,
-//         updatedAt: new Date().toISOString(),
-//       };
-
-//       const id = await ownerSet('complejos', undefined, payload);
-//       Alert.alert('OK', `Complejo creado (id: ${id})`);
-//       setCx((s) => ({ ...s, name: '', address: '', phone: '', photoUrl: '', lat: '', lng: '' }));
-//     } catch (e) {
-//       Alert.alert('Error', String(e?.message || e));
-//     }
-//   };
-
-//   // Image Picker (opcional)
-//   const pickImage = async () => {
-//     try {
-//       let ImagePicker;
-//       try {
-//         ImagePicker = require('expo-image-picker');
-//       } catch {
-//         ImagePicker = null;
-//       }
-//       if (!ImagePicker) {
-//         Alert.alert(
-//           'Falta dependencia',
-//           'Instalá "expo-image-picker" para usar la galería, o pega una URL en Foto URL.'
-//         );
-//         return;
-//       }
-//       const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
-//       if (status !== 'granted') {
-//         Alert.alert('Permiso denegado', 'No se puede abrir la galería sin permiso.');
-//         return;
-//       }
-//       const res = await ImagePicker.launchImageLibraryAsync({
-//         mediaTypes: ImagePicker.MediaTypeOptions.Images,
-//         allowsEditing: true,
-//         quality: 0.8,
-//       });
-//       if (res.canceled) return;
-//       const uri = res.assets?.[0]?.uri;
-//       if (uri) setCx((s) => ({ ...s, photoUrl: uri }));
-//     } catch (e) {
-//       Alert.alert('Error', String(e?.message || e));
-//     }
-//   };
-
-//   return (
-//     <ScrollView contentContainerStyle={styles.panel}>
-//       <Text style={styles.h1}>Crear Complejo</Text>
-
-//       <Text style={styles.label}>Nombre</Text>
-//       <TextInput style={styles.input} value={cx.name} onChangeText={(v) => setCx((s) => ({ ...s, name: v }))} />
-
-//       <Text style={styles.label}>Dirección</Text>
-//       <TextInput style={styles.input} value={cx.address} onChangeText={(v) => setCx((s) => ({ ...s, address: v }))} />
-
-//       <Text style={styles.label}>Teléfono</Text>
-//       <TextInput style={styles.input} value={cx.phone} onChangeText={(v) => setCx((s) => ({ ...s, phone: v }))} />
-
-//       <Text style={styles.label}>Foto URL</Text>
-//       <View style={{ flexDirection: 'row', gap: 8 }}>
-//         <TextInput
-//           style={[styles.input, { flex: 1 }]}
-//           value={cx.photoUrl}
-//           onChangeText={(v) => setCx((s) => ({ ...s, photoUrl: v }))}
-//           placeholder="https://..."
-//           autoCapitalize="none"
-//         />
-//         <TouchableOpacity onPress={pickImage} style={[styles.btn, styles.btnGray]}>
-//           <Ionicons name="image-outline" size={18} color="#111" />
-//           <Text style={[styles.btnText, { marginLeft: 6 }]}>Seleccionar</Text>
-//         </TouchableOpacity>
-//       </View>
-
-//       <Text style={styles.label}>Lat</Text>
-//       <TextInput
-//         style={styles.input}
-//         value={cx.lat}
-//         onChangeText={(v) => setCx((s) => ({ ...s, lat: v }))}
-//         keyboardType="decimal-pad"
-//       />
-
-//       <Text style={styles.label}>Lng</Text>
-//       <TextInput
-//         style={styles.input}
-//         value={cx.lng}
-//         onChangeText={(v) => setCx((s) => ({ ...s, lng: v }))}
-//         keyboardType="decimal-pad"
-//       />
-
-//       <View style={{ flexDirection: 'row', gap: 8, marginBottom: 8 }}>
-//         <TouchableOpacity onPress={() => setMapOpen(true)} style={[styles.btn, styles.btnOk]}>
-//           <Ionicons name="map-outline" size={18} color="#fff" />
-//           <Text style={[styles.btnText, { color: '#fff', marginLeft: 6 }]}>Elegir en mapa</Text>
-//         </TouchableOpacity>
-//       </View>
-
-//       {/* Chips de tipos */}
-//       <Text style={styles.label}>Tipos de cancha</Text>
-//       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 8 }}>
-//         {tiposPosibles.map((t) => (
-//           <Chip key={t} label={String(t)} active={currentTipos.includes(t)} onPress={() => toggleTipo(t)} />
-//         ))}
-//       </View>
-
-//       <Text style={styles.help}>
-//         También podés editar directo:
-//         {'\n'}Tipos (CSV) ej: <Text style={styles.kbd}>5,7</Text>
-//       </Text>
-//       <TextInput
-//         style={styles.input}
-//         value={cx.tipos}
-//         onChangeText={(v) => setCx((s) => ({ ...s, tipos: v }))}
-//         placeholder="5,7,11"
-//         autoCapitalize="none"
-//       />
-
-// <Text style={styles.label}>Canchas (mapa &quot;tipo:cantidad&quot;, ej: 5:1,7:2)</Text>
-//       <TextInput
-//         style={styles.input}
-//         value={cx.canchas}
-//         onChangeText={(v) => setCx((s) => ({ ...s, canchas: v }))}
-//         placeholder="5:1,7:2"
-//         autoCapitalize="none"
-//       />
-
-// <Text style={styles.label}>Horarios (mapa &quot;tipo:HH:MM|HH:MM&quot;, ej: 5:20:00|21:00)</Text>
-//       <TextInput
-//         style={styles.input}
-//         value={cx.horarios}
-//         onChangeText={(v) => setCx((s) => ({ ...s, horarios: v }))}
-//         placeholder="5:20:00|21:00,7:19:00|20:00"
-//         autoCapitalize="none"
-//       />
-
-//       <View style={styles.row}>
-//         <Text style={styles.label}>Activo</Text>
-//         <Switch value={!!cx.isActive} onValueChange={(v) => setCx((s) => ({ ...s, isActive: v }))} />
-//       </View>
-
-//       <TouchableOpacity onPress={save} style={[styles.btn, styles.btnOk, { marginTop: 12 }]}>
-//         <Text style={styles.btnText}>Crear Complejo</Text>
-//       </TouchableOpacity>
-
-//       {/* Modal Mapa */}
-//       <Modal visible={mapOpen} animationType="slide" onRequestClose={() => setMapOpen(false)}>
-//         <View style={{ flex: 1 }}>
-//           <MapView style={{ flex: 1 }} initialRegion={center} onPress={pickOnMap}>
-//             {Number(cx.lat) && Number(cx.lng) ? (
-//               <Marker coordinate={{ latitude: Number(cx.lat), longitude: Number(cx.lng) }} />
-//             ) : null}
-//           </MapView>
-//           <View style={{ position: 'absolute', top: Platform.select({ ios: 50, android: 20 }), left: 10 }}>
-//             <TouchableOpacity onPress={() => setMapOpen(false)} style={[styles.btn, styles.btnGray]}>
-//               <Ionicons name="close" size={18} color="#111" />
-//               <Text style={[styles.btnText, { marginLeft: 6 }]}>Cerrar</Text>
-//             </TouchableOpacity>
-//           </View>
-//         </View>
-//       </Modal>
-//     </ScrollView>
-//   );
-// }
-
-// // ———————————————————————————————————————————————
-// // TAB 3 — Crear News/Torneo
-// function NewsTab() {
-//   const [title, setTitle] = useState('');
-//   const [summary, setSummary] = useState(''); // 👈 “cuerpo corto”
-//   const [body, setBody] = useState(''); // opcional cuerpo largo
-//   const [imageUrl, setImageUrl] = useState('');
-//   const [tags, setTags] = useState('torneo');
-//   const [isActive, setIsActive] = useState(true);
-
-//   const publish = async () => {
-//     try {
-//       if (!title.trim()) throw new Error('Título es requerido');
-//       const payload = {
-//         title: title.trim(),
-//         summary: summary.trim(), // 👈 pedido: usar summary como subtítulo
-//         body: body.trim(),
-//         imageUrl: imageUrl.trim(),
-//         tags: tags
-//           .split(',')
-//           .map((t) => t.trim())
-//           .filter(Boolean),
-//         isActive: !!isActive,
-//         createdAt: new Date().toISOString(),
-//       };
-//       // Colección plana "news" (un segmento: la función crea doc con auto-id)
-//       const id = await ownerSet('news', undefined, payload);
-//       Alert.alert('OK', `News publicada (id: ${id})`);
-//       setTitle(''); setSummary(''); setBody(''); setImageUrl(''); setTags('torneo'); setIsActive(true);
-//     } catch (e) {
-//       Alert.alert('Error', String(e?.message || e));
-//     }
-//   };
-
-//   return (
-//     <ScrollView contentContainerStyle={styles.panel}>
-//       <Text style={styles.h1}>Publicar News/Torneo</Text>
-
-//       <Text style={styles.label}>Título</Text>
-//       <TextInput style={styles.input} value={title} onChangeText={setTitle} />
-
-//       <Text style={styles.label}>Subtítulo (summary)</Text>
-//       <TextInput style={styles.input} value={summary} onChangeText={setSummary} />
-
-//       <Text style={styles.label}>Cuerpo (opcional)</Text>
-//       <TextInput
-//         style={[styles.input, { height: 120 }]}
-//         value={body}
-//         onChangeText={setBody}
-//         multiline
-//       />
-
-//       <Text style={styles.label}>Imagen URL</Text>
-//       <TextInput
-//         style={styles.input}
-//         value={imageUrl}
-//         onChangeText={setImageUrl}
-//         placeholder="https://..."
-//         autoCapitalize="none"
-//       />
-
-//       <Text style={styles.label}>Tags (coma sep)</Text>
-//       <TextInput style={styles.input} value={tags} onChangeText={setTags} placeholder="torneo,oferta" />
-
-//       <View style={styles.row}>
-//         <Text style={styles.label}>Activo</Text>
-//         <Switch value={isActive} onValueChange={setIsActive} />
-//       </View>
-
-//       <TouchableOpacity onPress={publish} style={[styles.btn, styles.btnOk, { marginTop: 12 }]}>
-//         <Text style={styles.btnText}>Publicar</Text>
-//       </TouchableOpacity>
-//     </ScrollView>
-//   );
-// }
-
-// // ———————————————————————————————————————————————
-// // Estilos
-// const styles = StyleSheet.create({
-//   center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 16 },
-//   tabsRow: { flexDirection: 'row', gap: 8, padding: 12 },
-//   panel: { padding: 16, paddingBottom: 28 },
-//   h1: { fontWeight: '900', fontSize: 18, marginBottom: 12 },
-
-//   label: { fontWeight: '700', marginTop: 10, marginBottom: 6 },
-//   input: {
-//     borderWidth: 1, borderColor: '#e5e5e5', borderRadius: 10,
-//     paddingHorizontal: 12, paddingVertical: 10, backgroundColor: '#fff',
-//   },
-//   row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-
-//   btn: {
-//     flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
-//     paddingHorizontal: 14, paddingVertical: 10, borderRadius: 10,
-//     borderWidth: 1, borderColor: '#e5e5e5', backgroundColor: '#fff',
-//   },
-//   btnText: { fontWeight: '800', color: '#111' },
-//   btnOk: { backgroundColor: '#0a7', borderColor: '#0a7' },
-//   btnGray: { backgroundColor: '#f3f3f3', borderColor: '#e5e5e5' },
-//   btnDanger: { backgroundColor: '#b00020', borderColor: '#b00020' },
-
-//   chip: {
-//     paddingHorizontal: 12, paddingVertical: 8, borderRadius: 14,
-//     borderWidth: 1, backgroundColor: '#fff',
-//   },
-//   chipSm: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 12 },
-//   chipIdle: { borderColor: '#ddd' },
-//   chipActive: { backgroundColor: '#0a7', borderColor: '#0a7' },
-//   chipText: { fontWeight: '800', color: '#111' },
-//   chipTextActive: { color: '#fff' },
-
-//   card: {
-//     marginTop: 8, padding: 12,
-//     backgroundColor: '#fff', borderRadius: 12,
-//     borderWidth: 1, borderColor: '#eee',
-//   },
-//   help: { color: '#666', marginTop: 4, marginBottom: 6 },
-//   kbd: { backgroundColor: '#eee', paddingHorizontal: 6, borderRadius: 6 },
-// });
-
-
 // src/isOwner/OwnerPanelScreen.js
-import React, { useEffect, useMemo, useState } from 'react';
+// Consola de Owner para manejar BDD (complejos, news y users) con RN puro + Firestore.
+// Incluye:
+// - TIPOS: input libre + chips removibles.
+// - SERVICIOS: input libre -> chips removibles.
+// - LINKS (sitios/redes): lista dinámica de inputs.
+// - priceByType: pares clave/valor dinámicos (tipo -> precio).
+// - horariosBase: pares clave/valor dinámicos (tipo -> "08:00,09:00").
+// - USERS: switches isUser/isAdmin/isOwner, y adminOf obligatorio si isAdmin.
+// - Auto-completar canchas con tipos faltantes al guardar.
+// - Fix lint: no-unescaped-entities (comillas en <Text> escapadas).
+//
+// Requiere que ../services/firebase exporte { db } (Firebase modular).
+
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   View,
   Text,
   TextInput,
   TouchableOpacity,
-  FlatList,
   StyleSheet,
-  Switch,
+  FlatList,
   Alert,
   ActivityIndicator,
-  ScrollView,
+  KeyboardAvoidingView,
   Platform,
+  ScrollView,
 } from 'react-native';
-import Ionicons from '@expo/vector-icons/Ionicons';
-import { Timestamp } from 'firebase/firestore';
-import { useAuth } from '../context/AuthProvider';
 import {
-  ownerListDocs,
-  ownerGetDoc,
-  ownerCreate,
-  ownerUpdateFields,
-  ownerReplace,
-  ownerDelete,
-} from '../services/ownerFirestore';
+  collection,
+  addDoc,
+  updateDoc,
+  deleteDoc,
+  doc,
+  getDocs,
+  getDoc,
+  orderBy,
+  query,
+  serverTimestamp,
+  limit,
+} from 'firebase/firestore';
+import { db } from '../services/firebase';
 
-const DEFAULT_COLLECTIONS = ['complejos', 'news', 'users'];
+// ===== Helpers =====
+const toNumber = (v) => {
+  const n = Number(String(v ?? '').replace(/[^0-9.-]/g, ''));
+  return Number.isFinite(n) ? n : 0;
+};
+const toTrimOrEmpty = (v) => (v == null ? '' : String(v).trim());
+const uniq = (arr) => Array.from(new Set(arr));
 
-export default function OwnerPanelScreen() {
-  const { profile } = useAuth?.() || {};
-  const isOwner = profile?.isOwner === true;
-
-  const [collectionPath, setCollectionPath] = useState(DEFAULT_COLLECTIONS[0]);
-  const [customCollection, setCustomCollection] = useState('');
-  const [loading, setLoading] = useState(false);
-  const [docs, setDocs] = useState([]);
-  const [selectedId, setSelectedId] = useState(null);
-  const [selectedData, setSelectedData] = useState(null);
-  const [filter, setFilter] = useState('');
-  const [jsonText, setJsonText] = useState('{}');
-  const [busyDoc, setBusyDoc] = useState(false);
-
-  // colección efectiva (chip o input libre)
-  const effectiveCollection = useMemo(
-    () => (customCollection.trim() ? customCollection.trim() : collectionPath),
-    [collectionPath, customCollection]
-  );
-
-  useEffect(() => {
-    if (!isOwner) return;
-    loadDocs();
-  }, [isOwner, effectiveCollection]);
-
-  async function loadDocs() {
-    try {
-      setLoading(true);
-      setSelectedId(null);
-      setSelectedData(null);
-      const rows = await ownerListDocs(effectiveCollection);
-      setDocs(rows);
-    } catch (e) {
-      Alert.alert('Error', String(e?.message || e));
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  async function openDoc(id) {
-    try {
-      setBusyDoc(true);
-      setSelectedId(id);
-      const data = await ownerGetDoc(effectiveCollection, id);
-      setSelectedData(data);
-      setJsonText(prettyJson(data));
-    } catch (e) {
-      Alert.alert('Error', String(e?.message || e));
-    } finally {
-      setBusyDoc(false);
-    }
-  }
-
-  function prettyJson(obj) {
-    // Normalizo Timestamps para lectura
-    const replacer = (_k, v) => {
-      if (v instanceof Timestamp) return v.toDate().toISOString();
-      return v;
-    };
-    try {
-      return JSON.stringify(obj ?? {}, replacer, 2);
-    } catch {
-      return '{}';
-    }
-  }
-
-  async function toggleActive(item, value) {
-    try {
-      await ownerUpdateFields(effectiveCollection, item.id, { isActive: value });
-      setDocs((arr) => arr.map((r) => (r.id === item.id ? { ...r, isActive: value } : r)));
-      if (selectedId === item.id) {
-        setSelectedData((d) => ({ ...(d || {}), isActive: value }));
-        setJsonText(prettyJson({ ...(selectedData || {}), isActive: value }));
-      }
-    } catch (e) {
-      Alert.alert('Error', String(e?.message || e));
-    }
-  }
-
-  async function onCreate() {
-    try {
-      setBusyDoc(true);
-      const id = await ownerCreate(effectiveCollection, {
-        createdAt: Timestamp.now(),
-        isActive: true,
-      });
-      await loadDocs();
-      await openDoc(id);
-    } catch (e) {
-      Alert.alert('Error', String(e?.message || e));
-    } finally {
-      setBusyDoc(false);
-    }
-  }
-
-  function parseJsonOrAlert() {
-    try {
-      const parsed = JSON.parse(jsonText || '{}');
-      return parsed;
-    } catch (e) {
-      Alert.alert('JSON inválido', 'Revisá el formato del JSON del documento.');
-      return null;
-    }
-  }
-
-  async function onMergeUpdate() {
-    const data = parseJsonOrAlert();
-    if (!data || !selectedId) return;
-    try {
-      setBusyDoc(true);
-      await ownerUpdateFields(effectiveCollection, selectedId, data);
-      await openDoc(selectedId);
-      await loadDocs();
-    } catch (e) {
-      Alert.alert('Error', String(e?.message || e));
-    } finally {
-      setBusyDoc(false);
-    }
-  }
-
-  async function onReplaceSet() {
-    const data = parseJsonOrAlert();
-    if (!data || !selectedId) return;
-    try {
-      setBusyDoc(true);
-      await ownerReplace(effectiveCollection, selectedId, data);
-      await openDoc(selectedId);
-      await loadDocs();
-    } catch (e) {
-      Alert.alert('Error', String(e?.message || e));
-    } finally {
-      setBusyDoc(false);
-    }
-  }
-
-  async function onDelete() {
-    if (!selectedId) return;
-    Alert.alert(
-      'Borrar documento',
-      `¿Seguro que querés borrar "${selectedId}" de ${effectiveCollection}?`,
-      [
-        { text: 'Cancelar', style: 'cancel' },
-        {
-          text: 'Borrar',
-          style: 'destructive',
-          onPress: async () => {
-            try {
-              setBusyDoc(true);
-              await ownerDelete(effectiveCollection, selectedId);
-              setSelectedId(null);
-              setSelectedData(null);
-              setJsonText('{}');
-              await loadDocs();
-            } catch (e) {
-              Alert.alert('Error', String(e?.message || e));
-            } finally {
-              setBusyDoc(false);
-            }
-          },
-        },
-      ]
-    );
-  }
-
-  const filteredDocs = useMemo(() => {
-    const q = filter.trim().toLowerCase();
-    if (!q) return docs;
-    return docs.filter((d) => d.id.toLowerCase().includes(q));
-  }, [docs, filter]);
-
-  if (!isOwner) {
-    return (
-      <View style={styles.center}>
-        <Ionicons name="lock-closed-outline" size={28} color="#999" />
-        <Text style={{ marginTop: 8, color: '#777' }}>No autorizado (isOwner: false)</Text>
-      </View>
-    );
-  }
-
+// ===== Chip =====
+function Chip({ label, active = true, onPress }) {
   return (
-    <View style={{ flex: 1, padding: 12 }}>
-      {/* Colecciones rápidas */}
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-        {DEFAULT_COLLECTIONS.map((c) => {
-          const active = !customCollection && collectionPath === c;
-          return (
-            <TouchableOpacity
-              key={c}
-              onPress={() => {
-                setCustomCollection('');
-                setCollectionPath(c);
-              }}
-              style={[styles.chip, active && styles.chipActive]}
-            >
-              <Text style={[styles.chipText, active && styles.chipTextActive]}>{c}</Text>
-            </TouchableOpacity>
-          );
-        })}
-      </View>
+    <TouchableOpacity onPress={onPress} style={[styles.chip, active && styles.chipActive]}>
+      <Text style={[styles.chipText, active && styles.chipTextActive]}>{label}</Text>
+    </TouchableOpacity>
+  );
+}
 
-      {/* Input libre de colección */}
-      <Text style={[styles.label, { marginTop: 10 }]}>Collection path (libre)</Text>
+// ===== Fila clave/valor =====
+function RowKV({ kValue, vValue, onChangeK, onChangeV, onRemove, kPlaceholder, vPlaceholder }) {
+  return (
+    <View style={styles.rowKV}>
       <TextInput
-        style={styles.input}
-        placeholder="p.ej. complejos, news, users"
-        value={customCollection}
-        onChangeText={setCustomCollection}
+        style={[styles.input, styles.kvInput]}
+        placeholder={kPlaceholder}
+        value={kValue}
+        onChangeText={onChangeK}
         autoCapitalize="none"
       />
-
-      {/* Acciones de colección */}
-      <View style={{ flexDirection: 'row', gap: 10, marginTop: 10, alignItems: 'center' }}>
-        <TouchableOpacity style={styles.btn} onPress={loadDocs}>
-          <Ionicons name="refresh" size={16} color="#fff" />
-          <Text style={styles.btnText}>Recargar</Text>
-        </TouchableOpacity>
-        <TouchableOpacity style={styles.btn} onPress={onCreate}>
-          <Ionicons name="add" size={16} color="#fff" />
-          <Text style={styles.btnText}>Crear doc</Text>
-        </TouchableOpacity>
-        <View style={{ flex: 1 }} />
-        <TextInput
-          style={[styles.input, { flex: 1 }]}
-          placeholder="Buscar por ID…"
-          value={filter}
-          onChangeText={setFilter}
-          autoCapitalize="none"
-        />
-      </View>
-
-      <View style={{ flex: 1, flexDirection: 'row', gap: 12, marginTop: 10 }}>
-        {/* Lista de documentos */}
-        <View style={[styles.card, { flex: 1 }]}>
-          <Text style={styles.h2}>
-            {effectiveCollection} <Text style={styles.muted}>({filteredDocs.length})</Text>
-          </Text>
-
-          {loading ? (
-            <View style={styles.center}>
-              <ActivityIndicator />
-              <Text style={styles.muted}>Cargando…</Text>
-            </View>
-          ) : (
-            <FlatList
-              data={filteredDocs}
-              keyExtractor={(it) => it.id}
-              ItemSeparatorComponent={() => <View style={{ height: 8 }} />}
-              renderItem={({ item }) => {
-                const activeRow = selectedId === item.id;
-                return (
-                  <TouchableOpacity
-                    onPress={() => openDoc(item.id)}
-                    style={[styles.row, activeRow && styles.rowActive]}
-                  >
-                    <View style={{ flex: 1 }}>
-                      <Text style={styles.rowTitle} numberOfLines={1}>
-                        {item.id}
-                      </Text>
-                      {!!item.createdAt && (
-                        <Text style={styles.rowSub} numberOfLines={1}>
-                          {new Date(item.createdAt).toLocaleString()}
-                        </Text>
-                      )}
-                    </View>
-                    <View style={{ alignItems: 'center' }}>
-                      <Text style={[styles.kbd, { marginBottom: 4 }]}>isActive</Text>
-                      <Switch
-                        value={!!item.isActive}
-                        onValueChange={(v) => toggleActive(item, v)}
-                      />
-                    </View>
-                  </TouchableOpacity>
-                );
-              }}
-            />
-          )}
-        </View>
-
-        {/* Detalle / editor JSON */}
-        <View style={[styles.card, { flex: 1.2 }]}>
-          <Text style={styles.h2}>
-            Detalle {selectedId ? `— ${selectedId}` : ''}
-          </Text>
-
-          {busyDoc && (
-            <View style={[styles.center, { paddingVertical: 10 }]}>
-              <ActivityIndicator />
-            </View>
-          )}
-
-          {!selectedId ? (
-            <Text style={styles.muted}>Seleccioná un documento para ver/editar.</Text>
-          ) : (
-            <ScrollView style={{ flex: 1 }}>
-              {/* Vista rápida de pares clave:valor */}
-              {selectedData && (
-                <View style={{ marginBottom: 10 }}>
-                  {Object.keys(selectedData).map((k) => (
-                    <View key={k} style={styles.kv}>
-                      <Text style={styles.kvKey}>{k}</Text>
-                      <Text style={styles.kvVal} numberOfLines={2}>
-                        {renderValue(selectedData[k])}
-                      </Text>
-                    </View>
-                  ))}
-                </View>
-              )}
-
-              <Text style={styles.label}>JSON del documento</Text>
-              <TextInput
-                style={[styles.inputMono, { height: 220 }]}
-                multiline
-                autoCapitalize="none"
-                autoCorrect={false}
-                value={jsonText}
-                onChangeText={setJsonText}
-              />
-
-              <View style={{ flexDirection: 'row', gap: 10, marginTop: 10 }}>
-                <TouchableOpacity style={styles.btn} onPress={onMergeUpdate}>
-                  <Ionicons name="save-outline" size={16} color="#fff" />
-                  <Text style={styles.btnText}>Actualizar (merge)</Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={[styles.btn, { backgroundColor: '#6b7280' }]}
-                  onPress={onReplaceSet}
-                >
-                  <Ionicons name="swap-vertical-outline" size={16} color="#fff" />
-                  <Text style={styles.btnText}>Reemplazar (set)</Text>
-                </TouchableOpacity>
-                <View style={{ flex: 1 }} />
-                <TouchableOpacity
-                  style={[styles.btn, { backgroundColor: '#b91c1c' }]}
-                  onPress={onDelete}
-                >
-                  <Ionicons name="trash-outline" size={16} color="#fff" />
-                  <Text style={styles.btnText}>Borrar</Text>
-                </TouchableOpacity>
-              </View>
-            </ScrollView>
-          )}
-        </View>
-      </View>
+      <Text style={{ marginHorizontal: 4 }}>→</Text>
+      <TextInput
+        style={[styles.input, styles.kvInput]}
+        placeholder={vPlaceholder}
+        value={vValue}
+        onChangeText={onChangeV}
+        autoCapitalize="none"
+      />
+      <TouchableOpacity onPress={onRemove} style={[styles.btnSm, styles.btnDanger, { marginLeft: 6 }]}>
+        <Text style={styles.btnSmText}>–</Text>
+      </TouchableOpacity>
     </View>
   );
 }
 
-function renderValue(v) {
-  if (v instanceof Timestamp) return v.toDate().toISOString();
-  if (typeof v === 'object') return JSON.stringify(v);
-  return String(v);
+// ===== Defaults =====
+const initialComplejo = {
+  name: '',
+  phone: '',
+  address: '',
+  direccion: '',
+  photoUrl: '',
+  price: '',
+  links: [],         // sitios/redes
+  tipos: [],         // ej: [5,6,7,10,11]
+  servicios: [],     // ej: ['buffet','estacionamiento']
+  canchas: { 5: 0, 6: 0, 7: 0, 10: 0, 11: 0 },
+  priceByType: {},   // { '5': 27900, '11': 56700 }
+  horariosBase: {},  // { '5': ['08:00','09:00'] }
+  lat: '',
+  lng: '',
+  isActive: true,
+};
+
+const initialNews = {
+  title: '',
+  body: '',
+  image: '',
+  imageUrl: '',
+  tags: [],
+  isActive: true,
+  active: true,
+};
+
+const initialUser = {
+  uid: '',
+  displayName: '',
+  email: '',
+  firstName: '',
+  lastName: '',
+  isActive: true,
+  role: 'user',
+  isUser: true,
+  isAdmin: false,
+  isOwner: false,
+  adminComplexId: '',
+};
+
+export default function OwnerPanelScreen() {
+  const [tab, setTab] = useState('complejos'); // 'complejos' | 'news' | 'users'
+  const [items, setItems] = useState([]);
+  const [loading, setLoading] = useState(false);
+
+  const [editingId, setEditingId] = useState(null);
+  const [formC, setFormC] = useState(initialComplejo);
+  const [formN, setFormN] = useState(initialNews);
+  const [formU, setFormU] = useState(initialUser);
+
+  // Inputs auxiliares
+  const [tipoInput, setTipoInput] = useState('');
+  const [servInput, setServInput] = useState('');
+  const [linkDrafts, setLinkDrafts] = useState(['']);
+  const [pbtRows, setPbtRows] = useState([{ k: '', v: '' }]);
+  const [hbRows, setHbRows] = useState([{ k: '', v: '' }]);
+
+  const collectionPath = useMemo(() => {
+    if (tab === 'news') return 'news';
+    if (tab === 'users') return 'users';
+    return 'complejos';
+  }, [tab]);
+
+  // ===== Cargar lista =====
+  const cargar = useCallback(async () => {
+    try {
+      setLoading(true);
+      const q = query(collection(db, collectionPath), orderBy('createdAt', 'desc'), limit(100));
+      const snap = await getDocs(q);
+      const rows = [];
+      snap.forEach((d) => rows.push({ id: d.id, ...d.data() }));
+      setItems(rows);
+    } catch (e) {
+      console.error('cargar', e);
+      Alert.alert('Error', e?.message || 'No se pudo cargar');
+    } finally {
+      setLoading(false);
+    }
+  }, [collectionPath]);
+
+  useEffect(() => {
+    cargar();
+    setEditingId(null);
+    setFormC(initialComplejo);
+    setFormN(initialNews);
+    setFormU(initialUser);
+    setTipoInput('');
+    setServInput('');
+    setLinkDrafts(['']);
+    setPbtRows([{ k: '', v: '' }]);
+    setHbRows([{ k: '', v: '' }]);
+  }, [cargar, tab]);
+
+  // ===== Seleccionar =====
+  const seleccionar = useCallback(
+    async (row) => {
+      try {
+        setLoading(true);
+        const ref = doc(db, collectionPath, row.id);
+        const snap = await getDoc(ref);
+        if (!snap.exists()) return Alert.alert('Aviso', 'El documento ya no existe');
+        const data = snap.data() || {};
+        setEditingId(row.id);
+
+        if (tab === 'complejos') {
+          const tipos = Array.isArray(data.tipos) ? data.tipos.map((x) => Number(x)) : [];
+          const servicios = Array.isArray(data.servicios) ? data.servicios : [];
+          const links = Array.isArray(data.links) ? data.links : [];
+          const pRows = Object.entries(data.priceByType || {}).map(([k, v]) => ({ k: String(k), v: String(v) }));
+          if (pRows.length === 0) pRows.push({ k: '', v: '' });
+          const hRows = Object.entries(data.horariosBase || {}).map(([k, arr]) => ({
+            k: String(k),
+            v: Array.isArray(arr) ? arr.join(',') : '',
+          }));
+          if (hRows.length === 0) hRows.push({ k: '', v: '' });
+
+          setFormC({
+            ...initialComplejo,
+            ...data,
+            tipos,
+            servicios,
+            links,
+            lat: data?.lat != null ? String(data.lat) : '',
+            lng: data?.lng != null ? String(data.lng) : '',
+            canchas: { ...initialComplejo.canchas, ...(data.canchas || {}) },
+          });
+          setPbtRows(pRows);
+          setHbRows(hRows);
+          setLinkDrafts(links.length ? links : ['']);
+        } else if (tab === 'news') {
+          setFormN({
+            ...initialNews,
+            ...data,
+            tags: Array.isArray(data.tags) ? data.tags : [],
+          });
+        } else {
+          const hasAdminOf =
+            Array.isArray(data.adminOf) && data.adminOf.length > 0 ? String(data.adminOf[0]) : '';
+          setFormU({
+            ...initialUser,
+            ...data,
+            adminComplexId: hasAdminOf,
+            isUser: data?.isUser !== false,
+            isAdmin: !!data?.isAdmin,
+            isOwner: !!data?.isOwner,
+            isActive: data?.isActive !== false,
+          });
+        }
+      } catch (e) {
+        console.error('seleccionar', e);
+        Alert.alert('Error', e?.message || 'No se pudo leer');
+      } finally {
+        setLoading(false);
+      }
+    },
+    [collectionPath, tab]
+  );
+
+  const limpiar = useCallback(() => {
+    setEditingId(null);
+    setFormC(initialComplejo);
+    setFormN(initialNews);
+    setFormU(initialUser);
+    setTipoInput('');
+    setServInput('');
+    setLinkDrafts(['']);
+    setPbtRows([{ k: '', v: '' }]);
+    setHbRows([{ k: '', v: '' }]);
+  }, []);
+
+  // ===== Guardar =====
+  const guardar = useCallback(async () => {
+    try {
+      setLoading(true);
+
+      if (tab === 'complejos') {
+        // priceByType desde filas
+        const priceByType = {};
+        pbtRows.forEach(({ k, v }) => {
+          const key = toTrimOrEmpty(k);
+          if (key !== '') priceByType[key] = toNumber(v);
+        });
+
+        // horariosBase desde filas (valor coma-separado)
+        const horariosBase = {};
+        hbRows.forEach(({ k, v }) => {
+          const key = toTrimOrEmpty(k);
+          if (key !== '') {
+            const arr = String(v)
+              .split(',')
+              .map((x) => x.trim())
+              .filter(Boolean);
+            horariosBase[key] = arr;
+          }
+        });
+
+        // TIPOS como números únicos
+        const tiposClean = uniq((formC.tipos || []).map((x) => Number(x)).filter((x) => Number.isFinite(x)));
+
+        // CANCHAS: asegurar números y completar tipos faltantes con 0
+        const canchasSanitized = Object.fromEntries(
+          Object.entries(formC.canchas || {}).map(([k, val]) => [String(k), toNumber(val)])
+        );
+        tiposClean.forEach((t) => {
+          const key = String(t);
+          if (!(key in canchasSanitized)) canchasSanitized[key] = 0;
+        });
+
+        const payload = {
+          ...formC,
+          name: toTrimOrEmpty(formC.name),
+          phone: toTrimOrEmpty(formC.phone),
+          address: toTrimOrEmpty(formC.address),
+          direccion: toTrimOrEmpty(formC.direccion),
+          photoUrl: toTrimOrEmpty(formC.photoUrl),
+          price: toTrimOrEmpty(formC.price),
+          links: linkDrafts.map((x) => toTrimOrEmpty(x)).filter(Boolean),
+          tipos: tiposClean,
+          servicios: uniq((formC.servicios || []).map((x) => toTrimOrEmpty(x)).filter(Boolean)),
+          lat: formC.lat !== '' ? Number(formC.lat) : undefined,
+          lng: formC.lng !== '' ? Number(formC.lng) : undefined,
+          canchas: canchasSanitized,
+          priceByType,
+          horariosBase,
+          updatedAt: serverTimestamp(),
+        };
+
+        if (editingId) {
+          await updateDoc(doc(db, 'complejos', editingId), payload);
+          Alert.alert('Actualizado', 'Complejo guardado');
+        } else {
+          await addDoc(collection(db, 'complejos'), {
+            ...payload,
+            createdAt: serverTimestamp(),
+          });
+          Alert.alert('Creado', 'Complejo creado');
+        }
+      } else if (tab === 'news') {
+        const payload = {
+          ...formN,
+          title: toTrimOrEmpty(formN.title),
+          body: toTrimOrEmpty(formN.body),
+          image: toTrimOrEmpty(formN.image),
+          imageUrl: toTrimOrEmpty(formN.imageUrl),
+          tags: (formN.tags || []).map((x) => toTrimOrEmpty(x)).filter(Boolean),
+          updatedAt: serverTimestamp(),
+        };
+        if (editingId) {
+          await updateDoc(doc(db, 'news', editingId), payload);
+          Alert.alert('Actualizado', 'Noticia guardada');
+        } else {
+          await addDoc(collection(db, 'news'), {
+            ...payload,
+            createdAt: serverTimestamp(),
+          });
+          Alert.alert('Creado', 'Noticia creada');
+        }
+      } else {
+        if (formU.isAdmin && !toTrimOrEmpty(formU.adminComplexId)) {
+          throw new Error('Si el usuario es Admin, debe tener Complex ID (adminOf)');
+        }
+        const payload = {
+          uid: toTrimOrEmpty(formU.uid) || undefined,
+          displayName: toTrimOrEmpty(formU.displayName),
+          email: toTrimOrEmpty(formU.email),
+          firstName: toTrimOrEmpty(formU.firstName),
+          lastName: toTrimOrEmpty(formU.lastName),
+          isActive: !!formU.isActive,
+          role: toTrimOrEmpty(formU.role) || 'user',
+          isUser: !!formU.isUser,
+          isAdmin: !!formU.isAdmin,
+          isOwner: !!formU.isOwner,
+          adminOf:
+            formU.isAdmin && toTrimOrEmpty(formU.adminComplexId)
+              ? [toTrimOrEmpty(formU.adminComplexId)]
+              : [],
+          updatedAt: serverTimestamp(),
+        };
+        if (editingId) {
+          await updateDoc(doc(db, 'users', editingId), payload);
+          Alert.alert('Actualizado', 'Usuario guardado');
+        } else {
+          await addDoc(collection(db, 'users'), {
+            ...payload,
+            createdAt: serverTimestamp(),
+          });
+          Alert.alert('Creado', 'Usuario creado');
+        }
+      }
+
+      limpiar();
+      cargar();
+    } catch (e) {
+      console.error('guardar', e);
+      Alert.alert('Error', e?.message || 'No se pudo guardar');
+    } finally {
+      setLoading(false);
+    }
+  }, [tab, formC, formN, formU, editingId, linkDrafts, pbtRows, hbRows, limpiar, cargar]);
+
+  // ===== Eliminar =====
+  const borrar = useCallback(
+    (id) => {
+      Alert.alert('Eliminar', 'No se puede deshacer. ¿Confirmás?', [
+        { text: 'Cancelar', style: 'cancel' },
+        {
+          text: 'Eliminar',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              setLoading(true);
+              await deleteDoc(doc(db, collectionPath, id));
+              if (editingId === id) limpiar();
+              cargar();
+            } catch (e) {
+              console.error('borrar', e);
+              Alert.alert('Error', e?.message || 'No se pudo eliminar');
+            } finally {
+              setLoading(false);
+            }
+          },
+        },
+      ]);
+    },
+    [collectionPath, editingId, limpiar, cargar]
+  );
+
+  // ===== Aux dinámicos =====
+  const addTipo = () => {
+    const t = toNumber(tipoInput);
+    if (!Number.isFinite(t) || t <= 0) return;
+    setFormC((s) => ({ ...s, tipos: uniq([...(s.tipos || []), t]) }));
+    setTipoInput('');
+  };
+  const removeTipo = (t) =>
+    setFormC((s) => ({ ...s, tipos: (s.tipos || []).filter((x) => Number(x) !== Number(t)) }));
+
+  const addServicio = () => {
+    const s = toTrimOrEmpty(servInput);
+    if (!s) return;
+    setFormC((prev) => ({ ...prev, servicios: uniq([...(prev.servicios || []), s]) }));
+    setServInput('');
+  };
+  const removeServicio = (s) =>
+    setFormC((prev) => ({ ...prev, servicios: (prev.servicios || []).filter((x) => x !== s) }));
+
+  const addLinkRow = () => setLinkDrafts((rows) => [...rows, '']);
+  const updateLinkRow = (i, val) =>
+    setLinkDrafts((rows) => rows.map((x, idx) => (idx === i ? val : x)));
+  const removeLinkRow = (i) =>
+    setLinkDrafts((rows) => (rows.length <= 1 ? [''] : rows.filter((_, idx) => idx !== i)));
+
+  const addPbtRow = () => setPbtRows((r) => [...r, { k: '', v: '' }]);
+  const updatePbtRow = (i, key, val) =>
+    setPbtRows((r) => r.map((row, idx) => (idx === i ? { ...row, [key]: val } : row)));
+  const removePbtRow = (i) =>
+    setPbtRows((r) => (r.length <= 1 ? [{ k: '', v: '' }] : r.filter((_, idx) => idx !== i)));
+
+  const addHbRow = () => setHbRows((r) => [...r, { k: '', v: '' }]);
+  const updateHbRow = (i, key, val) =>
+    setHbRows((r) => r.map((row, idx) => (idx === i ? { ...row, [key]: val } : row)));
+  const removeHbRow = (i) =>
+    setHbRows((r) => (r.length <= 1 ? [{ k: '', v: '' }] : r.filter((_, idx) => idx !== i)));
+
+  // ===== Render lista =====
+  const renderItem = ({ item }) => (
+    <View style={styles.card}>
+      <View style={styles.cardHeader}>
+        <Text style={styles.cardTitle}>
+          {tab === 'users'
+            ? item.displayName || item.email || item.id
+            : item.name || item.title || item.id}
+        </Text>
+        <View style={{ flexDirection: 'row', gap: 8 }}>
+          <TouchableOpacity onPress={() => seleccionar(item)} style={styles.btnSm}>
+            <Text style={styles.btnSmText}>Editar</Text>
+          </TouchableOpacity>
+          <TouchableOpacity onPress={() => borrar(item.id)} style={[styles.btnSm, styles.btnDanger]}>
+            <Text style={styles.btnSmText}>Borrar</Text>
+          </TouchableOpacity>
+        </View>
+      </View>
+
+      {tab === 'complejos' && (
+        <>
+          <Text style={styles.cardMeta}>{item.address || item.direccion || '—'}</Text>
+          <Text style={styles.cardMeta}>Tel: {item.phone || '—'}</Text>
+          <Text style={styles.cardMeta}>
+            Tipos: {Array.isArray(item.tipos) ? item.tipos.join(', ') : '—'}
+          </Text>
+          <Text style={styles.cardMeta}>Servicios: {(item.servicios || []).join(', ') || '—'}</Text>
+          <Text style={styles.cardMeta}>Links: {(item.links || []).length ? item.links.length : 0}</Text>
+          <Text style={styles.cardMeta}>
+            Coords: {item.lat != null && item.lng != null ? `${item.lat}, ${item.lng}` : '—'}
+          </Text>
+        </>
+      )}
+
+      {tab === 'news' && (
+        <>
+          <Text numberOfLines={2} style={styles.cardMeta}>{item.body || '—'}</Text>
+          <Text style={styles.cardMeta}>Tags: {(item.tags || []).join(', ') || '—'}</Text>
+          <Text style={styles.cardMeta}>Activo: {(item.isActive ?? item.active) ? 'Sí' : 'No'}</Text>
+        </>
+      )}
+
+      {tab === 'users' && (
+        <>
+          <Text style={styles.cardMeta}>{item.email || '—'}</Text>
+          <Text style={styles.cardMeta}>
+            Flags: {item.isOwner ? 'Owner ' : ''}{item.isAdmin ? 'Admin ' : ''}{item.isUser ?? true ? 'User' : ''}
+          </Text>
+          <Text style={styles.cardMeta}>
+            adminOf: {Array.isArray(item.adminOf) && item.adminOf.length ? item.adminOf.join(', ') : '—'}
+          </Text>
+        </>
+      )}
+    </View>
+  );
+  const keyExtractor = (row) => row.id;
+
+  // ===== UI =====
+  return (
+    <KeyboardAvoidingView behavior={Platform.select({ ios: 'padding', android: undefined })} style={{ flex: 1 }}>
+      <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
+        <Text style={styles.h1}>Owner Panel</Text>
+        {/* <Text style={styles.subtitle}>Manejo total de BDD (seg&uacute;n tus rules de Firestore)</Text> */}
+
+        {/* Tabs */}
+        <View style={styles.tabs}>
+          <TouchableOpacity onPress={() => setTab('complejos')} style={[styles.tab, tab === 'complejos' && styles.tabActive]}>
+            <Text style={[styles.tabText, tab === 'complejos' && styles.tabTextActive]}>Complejos</Text>
+          </TouchableOpacity>
+          <TouchableOpacity onPress={() => setTab('news')} style={[styles.tab, tab === 'news' && styles.tabActive]}>
+            <Text style={[styles.tabText, tab === 'news' && styles.tabTextActive]}>News</Text>
+          </TouchableOpacity>
+          <TouchableOpacity onPress={() => setTab('users')} style={[styles.tab, tab === 'users' && styles.tabActive]}>
+            <Text style={[styles.tabText, tab === 'users' && styles.tabTextActive]}>Users</Text>
+          </TouchableOpacity>
+        </View>
+
+        {/* ===== COMPLEJOS ===== */}
+        {tab === 'complejos' && (
+          <View style={styles.section}>
+            <View style={styles.sectionHeader}>
+              <Text style={styles.sectionTitle}>{editingId ? 'Editar complejo' : 'Nuevo complejo'}</Text>
+              <TouchableOpacity onPress={limpiar}><Text style={styles.link}>Limpiar</Text></TouchableOpacity>
+            </View>
+
+            {/* básicos */}
+            <TextInput style={styles.input} placeholder="Nombre" value={formC.name} onChangeText={(t) => setFormC((s) => ({ ...s, name: t }))} />
+            <TextInput style={styles.input} placeholder="Tel&eacute;fono" value={formC.phone} onChangeText={(t) => setFormC((s) => ({ ...s, phone: t }))} keyboardType="phone-pad" />
+            <TextInput style={styles.input} placeholder="Direcci&oacute;n" value={formC.address} onChangeText={(t) => setFormC((s) => ({ ...s, address: t }))} />
+            <TextInput style={styles.input} placeholder="Referencia/Direcci&oacute;n (texto)" value={formC.direccion} onChangeText={(t) => setFormC((s) => ({ ...s, direccion: t }))} />
+            <TextInput style={styles.input} placeholder="Foto URL" value={formC.photoUrl} onChangeText={(t) => setFormC((s) => ({ ...s, photoUrl: t }))} autoCapitalize="none" />
+            <TextInput style={styles.input} placeholder={'Precio visible (string, ej ' + String.fromCharCode(34) + '$45.000' + String.fromCharCode(34) + ')'} value={formC.price} onChangeText={(t) => setFormC((s) => ({ ...s, price: t }))} />
+
+            {/* TIPOS */}
+            <Text style={styles.label}>Tipos de cancha</Text>
+            <View style={styles.rowAdd}>
+              <TextInput
+                style={[styles.input, { flex: 1 }]}
+                placeholder="Ej: 5 (agreg&aacute; de a uno)"
+                value={tipoInput}
+                onChangeText={setTipoInput}
+                keyboardType="number-pad"
+              />
+              <TouchableOpacity onPress={addTipo} style={[styles.btnSm, { marginLeft: 8 }]}>
+                <Text style={styles.btnSmText}>+</Text>
+              </TouchableOpacity>
+            </View>
+            <View style={styles.wrap}>
+              {(formC.tipos || []).map((t) => (
+                <Chip key={`t-${t}`} label={`${t}`} onPress={() => removeTipo(t)} />
+              ))}
+            </View>
+
+            {/* SERVICIOS */}
+            <Text style={styles.label}>Servicios</Text>
+            <View style={styles.rowAdd}>
+              <TextInput
+                style={[styles.input, { flex: 1 }]}
+                placeholder="Escrib&iacute; un servicio y presion&aacute; + (ej: buffet, estacionamiento)"
+                value={servInput}
+                onChangeText={setServInput}
+                autoCapitalize="none"
+              />
+              <TouchableOpacity onPress={addServicio} style={[styles.btnSm, { marginLeft: 8 }]}>
+                <Text style={styles.btnSmText}>+</Text>
+              </TouchableOpacity>
+            </View>
+            <View style={styles.wrap}>
+              {(formC.servicios || []).map((s) => (
+                <Chip key={`s-${s}`} label={s} onPress={() => removeServicio(s)} />
+              ))}
+            </View>
+
+            {/* LINKS */}
+            <Text style={styles.label}>Sitios y redes (links)</Text>
+            {linkDrafts.map((val, i) => (
+              <View key={`link-${i}`} style={styles.rowAdd}>
+                <TextInput
+                  style={[styles.input, { flex: 1 }]}
+                  placeholder="https://..., @instagram, facebook.com/..."
+                  value={val}
+                  onChangeText={(t) => updateLinkRow(i, t)}
+                  autoCapitalize="none"
+                />
+                <TouchableOpacity onPress={() => removeLinkRow(i)} style={[styles.btnSm, styles.btnDanger, { marginLeft: 8 }]}>
+                  <Text style={styles.btnSmText}>–</Text>
+                </TouchableOpacity>
+              </View>
+            ))}
+            <TouchableOpacity onPress={addLinkRow} style={[styles.btnSm, { alignSelf: 'flex-start' }]}>
+              <Text style={styles.btnSmText}>+ Agregar link</Text>
+            </TouchableOpacity>
+
+            {/* COORDS */}
+            <Text style={styles.label}>Coordenadas</Text>
+            <View style={styles.grid2}>
+              <TextInput style={styles.input} placeholder="Latitud" value={String(formC.lat)} onChangeText={(t) => setFormC((s) => ({ ...s, lat: t }))} keyboardType="decimal-pad" />
+              <TextInput style={styles.input} placeholder="Longitud" value={String(formC.lng)} onChangeText={(t) => setFormC((s) => ({ ...s, lng: t }))} keyboardType="decimal-pad" />
+            </View>
+
+            {/* priceByType */}
+            <Text style={styles.label}>priceByType (tipo → precio)</Text>
+            {pbtRows.map((row, i) => (
+              <RowKV
+                key={`pbt-${i}`}
+                kValue={row.k}
+                vValue={row.v}
+                kPlaceholder="Tipo (ej: 5)"
+                vPlaceholder="Precio (n&uacute;mero)"
+                onChangeK={(t) => updatePbtRow(i, 'k', t)}
+                onChangeV={(t) => updatePbtRow(i, 'v', t)}
+                onRemove={() => removePbtRow(i)}
+              />
+            ))}
+            <TouchableOpacity onPress={addPbtRow} style={[styles.btnSm, { alignSelf: 'flex-start' }]}>
+              <Text style={styles.btnSmText}>+ Agregar par</Text>
+            </TouchableOpacity>
+
+            {/* horariosBase */}
+            <Text style={styles.label}>horariosBase (tipo → {String.fromCharCode(34)}08:00,09:00{String.fromCharCode(34)})</Text>
+            {hbRows.map((row, i) => (
+              <RowKV
+                key={`hb-${i}`}
+                kValue={row.k}
+                vValue={row.v}
+                kPlaceholder="Tipo (ej: 5)"
+                vPlaceholder={'Horarios ' + String.fromCharCode(34) + '08:00,09:00' + String.fromCharCode(34)}
+                onChangeK={(t) => updateHbRow(i, 'k', t)}
+                onChangeV={(t) => updateHbRow(i, 'v', t)}
+                onRemove={() => removeHbRow(i)}
+              />
+            ))}
+            <TouchableOpacity onPress={addHbRow} style={[styles.btnSm, { alignSelf: 'flex-start' }]}>
+              <Text style={styles.btnSmText}>+ Agregar par</Text>
+            </TouchableOpacity>
+
+            {/* CANCHAS */}
+            <Text style={styles.label}>canchas (cantidades por tipo)</Text>
+            <View style={styles.grid4}>
+              {uniq([...Object.keys(formC.canchas || {}), ...(formC.tipos || []).map(String)]).map((k) => (
+                <View style={styles.gridCell} key={`can-${k}`}>
+                  <Text style={styles.badge}>{k}</Text>
+                  <TextInput
+                    style={styles.input}
+                    keyboardType="number-pad"
+                    value={String(formC.canchas?.[k] ?? 0)}
+                    onChangeText={(t) =>
+                      setFormC((s) => ({ ...s, canchas: { ...(s.canchas || {}), [k]: toNumber(t) } }))
+                    }
+                  />
+                </View>
+              ))}
+            </View>
+
+            <TouchableOpacity disabled={loading} onPress={guardar} style={[styles.btnPrimary, loading && { opacity: 0.6 }]}>
+              {loading ? <ActivityIndicator color="#fff" /> : <Text style={styles.btnPrimaryText}>{editingId ? 'Guardar cambios' : 'Crear complejo'}</Text>}
+            </TouchableOpacity>
+          </View>
+        )}
+
+        {/* ===== NEWS ===== */}
+        {tab === 'news' && (
+          <View style={styles.section}>
+            <View style={styles.sectionHeader}>
+              <Text style={styles.sectionTitle}>{editingId ? 'Editar noticia' : 'Nueva noticia'}</Text>
+              <TouchableOpacity onPress={limpiar}><Text style={styles.link}>Limpiar</Text></TouchableOpacity>
+            </View>
+
+            <TextInput style={styles.input} placeholder="T&iacute;tulo" value={formN.title} onChangeText={(t) => setFormN((s) => ({ ...s, title: t }))} />
+            <TextInput style={[styles.input, { minHeight: 100 }]} placeholder="Cuerpo" value={formN.body} onChangeText={(t) => setFormN((s) => ({ ...s, body: t }))} multiline />
+            <TextInput style={styles.input} placeholder="Imagen (image)" value={formN.image} onChangeText={(t) => setFormN((s) => ({ ...s, image: t }))} autoCapitalize="none" />
+            <TextInput style={styles.input} placeholder="Imagen URL (imageUrl)" value={formN.imageUrl} onChangeText={(t) => setFormN((s) => ({ ...s, imageUrl: t }))} autoCapitalize="none" />
+            <TextInput
+              style={styles.input}
+              placeholder="Tags (coma): Sorteo, Torneo"
+              value={(formN.tags || []).join(', ')}
+              onChangeText={(t) => setFormN((s) => ({ ...s, tags: t.split(',').map((x) => x.trim()).filter(Boolean) }))}
+            />
+
+            <TouchableOpacity disabled={loading} onPress={guardar} style={[styles.btnPrimary, loading && { opacity: 0.6 }]}>
+              {loading ? <ActivityIndicator color="#fff" /> : <Text style={styles.btnPrimaryText}>{editingId ? 'Guardar cambios' : 'Crear noticia'}</Text>}
+            </TouchableOpacity>
+          </View>
+        )}
+
+        {/* ===== USERS ===== */}
+        {tab === 'users' && (
+          <View style={styles.section}>
+            <View style={styles.sectionHeader}>
+              <Text style={styles.sectionTitle}>{editingId ? 'Editar usuario' : 'Nuevo usuario'}</Text>
+              <TouchableOpacity onPress={limpiar}><Text style={styles.link}>Limpiar</Text></TouchableOpacity>
+            </View>
+
+            <TextInput style={styles.input} placeholder="UID (opcional si ya existe)" value={formU.uid} onChangeText={(t) => setFormU((s) => ({ ...s, uid: t }))} autoCapitalize="none" />
+            <TextInput style={styles.input} placeholder="Display Name" value={formU.displayName} onChangeText={(t) => setFormU((s) => ({ ...s, displayName: t }))} />
+            <TextInput style={styles.input} placeholder="Email" value={formU.email} onChangeText={(t) => setFormU((s) => ({ ...s, email: t }))} autoCapitalize="none" keyboardType="email-address" />
+            <View style={styles.grid2}>
+              <TextInput style={styles.input} placeholder="Nombre" value={formU.firstName} onChangeText={(t) => setFormU((s) => ({ ...s, firstName: t }))} />
+              <TextInput style={styles.input} placeholder="Apellido" value={formU.lastName} onChangeText={(t) => setFormU((s) => ({ ...s, lastName: t }))} />
+            </View>
+
+            <View style={styles.rowChips}>
+              <Chip label={`isUser: ${formU.isUser ? 'S\u00ed' : 'No'}`} active={!!formU.isUser} onPress={() => setFormU((s) => ({ ...s, isUser: !s.isUser }))} />
+              <Chip label={`isAdmin: ${formU.isAdmin ? 'S\u00ed' : 'No'}`} active={!!formU.isAdmin} onPress={() => setFormU((s) => ({ ...s, isAdmin: !s.isAdmin }))} />
+              <Chip label={`isOwner: ${formU.isOwner ? 'S\u00ed' : 'No'}`} active={!!formU.isOwner} onPress={() => setFormU((s) => ({ ...s, isOwner: !s.isOwner }))} />
+            </View>
+
+            <TextInput style={styles.input} placeholder="Role (user/admin/owner)" value={formU.role} onChangeText={(t) => setFormU((s) => ({ ...s, role: t }))} />
+
+            <Text style={styles.label}>Admin Of (Complex ID)</Text>
+            <TextInput
+              style={[styles.input, formU.isAdmin && !formU.adminComplexId ? styles.inputWarn : null]}
+              placeholder="complejos/{ID} (requerido si isAdmin)"
+              value={formU.adminComplexId}
+              onChangeText={(t) => setFormU((s) => ({ ...s, adminComplexId: t }))}
+              autoCapitalize="none"
+            />
+
+            <TouchableOpacity disabled={loading} onPress={guardar} style={[styles.btnPrimary, loading && { opacity: 0.6 }]}>
+              {loading ? <ActivityIndicator color="#fff" /> : <Text style={styles.btnPrimaryText}>{editingId ? 'Guardar cambios' : 'Crear usuario'}</Text>}
+            </TouchableOpacity>
+          </View>
+        )}
+
+        {/* ===== Lista ===== */}
+        <View style={styles.section}>
+          <View style={styles.sectionHeader}>
+            <Text style={styles.sectionTitle}>Listado ({items.length})</Text>
+            <TouchableOpacity onPress={cargar}><Text style={styles.link}>Recargar</Text></TouchableOpacity>
+          </View>
+
+          {loading && items.length === 0 ? (
+            <ActivityIndicator />
+          ) : items.length === 0 ? (
+            <Text style={{ color: '#777' }}>No hay documentos.</Text>
+          ) : (
+            <FlatList data={items} renderItem={renderItem} keyExtractor={keyExtractor} scrollEnabled={false} />
+          )}
+        </View>
+      </ScrollView>
+    </KeyboardAvoidingView>
+  );
 }
 
+// ===== Styles =====
 const styles = StyleSheet.create({
-  center: { alignItems: 'center', justifyContent: 'center' },
-  muted: { color: '#6b7280' },
+  container: { padding: 16, gap: 16 },
+  h1: { fontSize: 24, fontWeight: '800' },
+  subtitle: { color: '#666', marginBottom: 8 },
 
-  chip: {
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 999,
-    borderWidth: 1,
-    borderColor: '#ddd',
-    backgroundColor: '#fff',
-  },
-  chipActive: { backgroundColor: '#0a7', borderColor: '#0a7' },
-  chipText: { fontWeight: '800', color: '#333' },
-  chipTextActive: { color: '#fff' },
+  tabs: { flexDirection: 'row', backgroundColor: '#eef1f5', borderRadius: 12, padding: 4, marginBottom: 8 },
+  tab: { flex: 1, paddingVertical: 10, borderRadius: 8, alignItems: 'center' },
+  tabActive: { backgroundColor: '#fff' },
+  tabText: { fontWeight: '700', color: '#556' },
+  tabTextActive: { color: '#0a7f3f' },
 
-  label: { fontWeight: '800', marginBottom: 6, marginTop: 8 },
-  input: {
-    backgroundColor: '#fff',
-    borderWidth: 1,
-    borderColor: '#e5e7eb',
-    borderRadius: 10,
-    paddingHorizontal: 12,
-    paddingVertical: Platform.select({ ios: 10, android: 8 }),
-  },
-  inputMono: {
-    backgroundColor: '#fff',
-    borderWidth: 1,
-    borderColor: '#e5e7eb',
-    borderRadius: 10,
-    padding: 10,
-    fontFamily: Platform.select({ ios: 'Menlo', android: 'monospace' }),
-    fontSize: 13,
-  },
+  section: { backgroundColor: '#fff', borderRadius: 16, padding: 12, shadowColor: '#000', shadowOpacity: 0.06, shadowRadius: 8, elevation: 2, marginBottom: 16 },
+  sectionHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 },
+  sectionTitle: { fontSize: 18, fontWeight: '700' },
 
-  btn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    backgroundColor: '#0a7',
-    borderRadius: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-  },
-  btnText: { color: '#fff', fontWeight: '800' },
+  input: { backgroundColor: '#f6f7f9', borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10, marginVertical: 6, borderWidth: 1, borderColor: '#e3e6ea' },
+  inputWarn: { borderColor: '#d88' },
+  label: { fontWeight: '700', marginTop: 6 },
 
-  card: {
-    backgroundColor: '#fff',
-    borderRadius: 12,
-    padding: 12,
-    borderWidth: 1,
-    borderColor: '#eee',
-  },
-  h2: { fontSize: 16, fontWeight: '900', marginBottom: 8 },
-  row: {
-    padding: 10,
-    borderWidth: 1,
-    borderColor: '#eee',
-    backgroundColor: '#fff',
-    borderRadius: 10,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-  },
-  rowActive: { borderColor: '#0a7' },
-  rowTitle: { fontWeight: '800', color: '#111', maxWidth: '90%' },
-  rowSub: { color: '#6b7280', fontSize: 12 },
-  kbd: {
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 6,
-    borderWidth: 1,
-    borderColor: '#e5e7eb',
-    backgroundColor: '#f7f7f7',
-    fontWeight: '800',
-  },
-  kv: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    paddingVertical: 4,
-  },
-  kvKey: { fontWeight: '800', minWidth: 90, color: '#374151' },
-  kvVal: { flex: 1, color: '#111' },
+  wrap: { flexDirection: 'row', flexWrap: 'wrap' },
+  chip: { paddingVertical: 8, paddingHorizontal: 12, borderRadius: 20, borderWidth: 1, borderColor: '#cfd6dd', margin: 4, backgroundColor: '#fff' },
+  chipActive: { backgroundColor: '#e9fbf1', borderColor: '#a5e5bf' },
+  chipText: { fontWeight: '600', color: '#333' },
+  chipTextActive: { color: '#0a7f3f' },
+
+  grid2: { flexDirection: 'row', gap: 8 },
+  grid4: { flexDirection: 'row', gap: 8, flexWrap: 'wrap' },
+  gridCell: { flex: 1, minWidth: 100 },
+
+  rowAdd: { flexDirection: 'row', alignItems: 'center' },
+  rowKV: { flexDirection: 'row', alignItems: 'center', marginBottom: 6 },
+  kvInput: { flex: 1 },
+
+  btnPrimary: { backgroundColor: '#0a7f3f', paddingVertical: 12, borderRadius: 12, alignItems: 'center', marginTop: 6 },
+  btnPrimaryText: { color: '#fff', fontWeight: '700' },
+
+  card: { backgroundColor: '#fff', borderRadius: 14, padding: 12, borderWidth: 1, borderColor: '#edf0f4', marginVertical: 6 },
+  cardHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  cardTitle: { fontSize: 16, fontWeight: '800' },
+  cardMeta: { color: '#555', marginTop: 4 },
+
+  btnSm: { backgroundColor: '#0a7f3f', paddingHorizontal: 10, paddingVertical: 6, borderRadius: 10 },
+  btnDanger: { backgroundColor: '#b00020' },
+  btnSmText: { color: '#fff', fontWeight: '700' },
+
+  link: { color: '#0a7f3f', fontWeight: '700' },
 });

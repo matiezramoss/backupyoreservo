@@ -1,8 +1,9 @@
 // src/screens/LoginScreen.js
 import React, { useEffect, useState } from 'react';
-import { View, Text, TextInput, StyleSheet, Alert, TouchableOpacity } from 'react-native';
+import { View, Text, TextInput, StyleSheet, Alert, TouchableOpacity, Linking } from 'react-native';
 import PrimaryButton from '../components/PrimaryButton';
 import { signIn, getAuthErrorMessage } from '../services/auth';
+import Ionicons from '@expo/vector-icons/Ionicons';
 
 export default function LoginScreen({ navigation, route }) {
   const [email, setEmail]   = useState('');
@@ -32,10 +33,12 @@ export default function LoginScreen({ navigation, route }) {
     }
   };
 
+  const openEmail = () => {
+    Linking.openURL('mailto:somosqruta@gmail.com');
+  };
+
   return (
     <View style={styles.container}>
-      {/* <Text style={styles.title}>Ingresar</Text> */}
-
       <Text style={styles.label}>Email</Text>
       <TextInput
         value={email}
@@ -85,14 +88,22 @@ export default function LoginScreen({ navigation, route }) {
           <Text style={styles.linkPrimary}>  Registrate</Text>
         </TouchableOpacity>
       </View>
+
+      {/* 👇 Bloque de contacto al pie */}
+      <View style={styles.contactBox}>
+        <Text style={styles.contactTitle}>¿Querés sumar tu complejo?</Text>
+        <TouchableOpacity style={styles.contactRow} onPress={openEmail} activeOpacity={0.8}>
+          <Ionicons name="mail-outline" size={18} color={ACCENT} />
+          <Text style={styles.contactMail}>somosqruta@gmail.com</Text>
+        </TouchableOpacity>
+      </View>
     </View>
   );
 }
 
-const ACCENT = '#1877F2';
+const ACCENT = '#287debeb';
 const styles = StyleSheet.create({
-  container: { flex: 1, padding: 16 },
-  title: { fontSize: 24, fontWeight: '800', marginBottom: 16 },
+  container: { flex: 1, padding: 16, justifyContent: 'flex-start' },
   label: { fontWeight: '600', marginTop: 10, marginBottom: 6 },
   input: {
     backgroundColor: '#fff',
@@ -102,4 +113,16 @@ const styles = StyleSheet.create({
   linkPrimary: { color: ACCENT, fontWeight: '700' },
   ctaRow: { flexDirection: 'row', justifyContent: 'center', marginTop: 10 },
   ctaMuted: { color: '#555' },
+
+  // estilos del bloque de contacto
+  contactBox: {
+    marginTop: 'auto',
+    paddingTop: 14,
+    borderTopWidth: 1,
+    borderTopColor: '#eee',
+    alignItems: 'center',
+  },
+  contactTitle: { fontSize: 14, fontWeight: '700', color: '#979595ff', marginBottom: 2 },
+  contactRow: { flexDirection: 'row', alignItems: 'center', gap: 1, marginBottom: 10 },
+  contactMail: { color: ACCENT, fontWeight: '700' },
 });
