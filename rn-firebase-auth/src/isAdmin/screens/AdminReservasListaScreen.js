@@ -112,10 +112,10 @@ export default function AdminReservasListaScreen({ route }) {
                 </View>
                 <View style={{ flex: 1 }}>
                   <Text style={s.titleLine}>
-                    <Text style={{ fontWeight: '900' }}>Tipo {tipo}</Text>
-                    <Text> — {nombre}</Text>
+                    <Text style={{ fontWeight: '900' }}>Cancha de {tipo}</Text>
                   </Text>
-                  {!!tel && <Text style={s.muted}>{tel}</Text>}
+                    <Text>Reservado por: {nombre}</Text>
+                  {!!tel && <Text style={s.muted}>Contacto: {tel}</Text>}
                 </View>
                 <View style={[s.badge, { backgroundColor: '#e6f6ec' }]}>
                   <Text style={[s.badgeTxt, { color: ACCENT }]}>{item.estado || 'confirmada'}</Text>

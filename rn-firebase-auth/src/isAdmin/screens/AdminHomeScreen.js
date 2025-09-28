@@ -235,7 +235,7 @@ export default function AdminHomeScreen() {
                 </View>
                 <View style={{ flex: 1 }}>
                   <Text style={s.titleLine}>
-                    <Text style={{ fontWeight: '900' }}>Tipo {tipo}</Text>
+                    <Text style={{ fontWeight: '900' }}>Cancha de {tipo}</Text>
                     <Text> — {nombre}</Text>
                   </Text>
                   {!!tel && <Text style={s.muted}>{tel}</Text>}
