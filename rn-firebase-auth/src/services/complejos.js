@@ -13,11 +13,16 @@ function pickPrice(data) {
 /** Normaliza un doc de /complejos */
 function normalizeComplejo(d, withActiveFilter = true) {
   const data = d.data() || {};
-  const isActive = data.isActive === true;
-  if (withActiveFilter && !isActive) return null;
 
-  const direccionGeo = data.direccion ?? null;
+  // ✅ Activo si NO está explicitamente en false (soporta isActive y/o active)
+  const activeFlag = (data.isActive !== false) && (data.active !== false);
+  if (withActiveFilter && !activeFlag) return null;
 
+  // ✅ Mantener GeoPoint intacto y disponible con AMBOS nombres
+  const direccionGeo = data.direccion ?? null; // GeoPoint
+  const direccion = data.direccion ?? null;     // mismo objeto (compat con pantallas que esperan "direccion")
+
+  // Address legible
   let address = '';
   if (typeof data.address === 'string') address = data.address;
   else if (typeof data.direccion === 'string') address = data.direccion;
@@ -38,18 +43,33 @@ function normalizeComplejo(d, withActiveFilter = true) {
   const horariosBase =
     data.horariosBase && typeof data.horariosBase === 'object' ? data.horariosBase : {};
 
+  // ✅ priceByType si existe (no tocar forma)
+  const priceByType = (data.priceByType && typeof data.priceByType === 'object')
+    ? data.priceByType
+    : null;
+
   return {
     id: d.id,
-    isActive,
+
+    // Flags de actividad
+    isActive: data.isActive === true,
+    active: data.active === true,
+
     name: typeof data.name === 'string' ? data.name : '',
     address,
-    direccionGeo,
+    // ✅ Exponemos ambos nombres para compatibilidad
+    direccionGeo,   // legado (tu nombre original en este servicio)
+    direccion,      // campo crudo tal cual en Firestore (GeoPoint)
+
     phone: typeof data.phone === 'string' ? data.phone : '',
     photoUrl: typeof data.photoUrl === 'string' ? data.photoUrl : '',
     tipos,
     canchas,
     horariosBase,
-    price: pickPrice(data), // 👈 vuelve el precio
+
+    // Precios
+    priceByType,         // mapa por tipo si existe
+    price: pickPrice(data),
   };
 }
 

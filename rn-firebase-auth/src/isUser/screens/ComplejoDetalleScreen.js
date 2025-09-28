@@ -224,7 +224,7 @@ export default function ComplejoDetalleScreen({ route, navigation }) {
         <FieldRow label="Teléfono" value={data.phone || '—'} />
         <FieldRow
           label="Precio de referencia"
-          value={data.price || data.costo || data.precio || ''}
+          $ value={data.price || data.costo || data.precio || ''}
           pill
           pillColor="#0a7"
         />
