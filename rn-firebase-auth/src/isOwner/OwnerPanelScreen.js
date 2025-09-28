@@ -1,16 +1,9 @@
 // src/isOwner/OwnerPanelScreen.js
 // Consola de Owner para manejar BDD (complejos, news y users) con RN puro + Firestore.
-// Incluye:
-// - TIPOS: input libre + chips removibles.
-// - SERVICIOS: input libre -> chips removibles.
-// - LINKS (sitios/redes): lista dinámica de inputs.
-// - priceByType: pares clave/valor dinámicos (tipo -> precio).
-// - horariosBase: pares clave/valor dinámicos (tipo -> "08:00,09:00").
-// - USERS: switches isUser/isAdmin/isOwner, y adminOf obligatorio si isAdmin.
-// - Auto-completar canchas con tipos faltantes al guardar.
-// - Fix lint: no-unescaped-entities (comillas en <Text> escapadas).
-//
-// Requiere que ../services/firebase exporte { db } (Firebase modular).
+// - Sin romper tu UI: sólo fixes necesarios (GeoPoint, undefined y render seguro)
+// - isActive toggle
+// - direccion (GeoPoint) <-> inputs lat/lng
+// - Evita mandar undefined a Firestore (causaba: Unsupported field value: undefined)
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
@@ -38,6 +31,7 @@ import {
   query,
   serverTimestamp,
   limit,
+  GeoPoint,
 } from 'firebase/firestore';
 import { db } from '../services/firebase';
 
@@ -48,6 +42,16 @@ const toNumber = (v) => {
 };
 const toTrimOrEmpty = (v) => (v == null ? '' : String(v).trim());
 const uniq = (arr) => Array.from(new Set(arr));
+const isFiniteNum = (v) => Number.isFinite(Number(v));
+
+// elimina claves con valor undefined del objeto
+function stripUndefined(obj) {
+  const out = {};
+  Object.keys(obj || {}).forEach((k) => {
+    if (obj[k] !== undefined) out[k] = obj[k];
+  });
+  return out;
+}
 
 // ===== Chip =====
 function Chip({ label, active = true, onPress }) {
@@ -89,16 +93,16 @@ const initialComplejo = {
   name: '',
   phone: '',
   address: '',
-  direccion: '',
+  direccion: '',      // texto opcional
   photoUrl: '',
   price: '',
-  links: [],         // sitios/redes
-  tipos: [],         // ej: [5,6,7,10,11]
-  servicios: [],     // ej: ['buffet','estacionamiento']
+  links: [],
+  tipos: [],
+  servicios: [],
   canchas: { 5: 0, 6: 0, 7: 0, 10: 0, 11: 0 },
-  priceByType: {},   // { '5': 27900, '11': 56700 }
-  horariosBase: {},  // { '5': ['08:00','09:00'] }
-  lat: '',
+  priceByType: {},
+  horariosBase: {},
+  lat: '',            // inputs string
   lng: '',
   isActive: true,
 };
@@ -195,13 +199,20 @@ export default function OwnerPanelScreen() {
           const tipos = Array.isArray(data.tipos) ? data.tipos.map((x) => Number(x)) : [];
           const servicios = Array.isArray(data.servicios) ? data.servicios : [];
           const links = Array.isArray(data.links) ? data.links : [];
+
           const pRows = Object.entries(data.priceByType || {}).map(([k, v]) => ({ k: String(k), v: String(v) }));
           if (pRows.length === 0) pRows.push({ k: '', v: '' });
+
           const hRows = Object.entries(data.horariosBase || {}).map(([k, arr]) => ({
             k: String(k),
             v: Array.isArray(arr) ? arr.join(',') : '',
           }));
           if (hRows.length === 0) hRows.push({ k: '', v: '' });
+
+          // GeoPoint -> lat/lng (string) en inputs
+          const gp = data?.direccion;
+          const latFromGp = (gp && (gp.latitude ?? gp._lat)) ?? '';
+          const lngFromGp = (gp && (gp.longitude ?? gp._long)) ?? '';
 
           setFormC({
             ...initialComplejo,
@@ -209,9 +220,10 @@ export default function OwnerPanelScreen() {
             tipos,
             servicios,
             links,
-            lat: data?.lat != null ? String(data.lat) : '',
-            lng: data?.lng != null ? String(data.lng) : '',
+            lat: data?.lat != null ? String(data.lat) : (latFromGp !== '' ? String(latFromGp) : ''),
+            lng: data?.lng != null ? String(data.lng) : (lngFromGp !== '' ? String(lngFromGp) : ''),
             canchas: { ...initialComplejo.canchas, ...(data.canchas || {}) },
+            isActive: data?.isActive !== false,
           });
           setPbtRows(pRows);
           setHbRows(hRows);
@@ -263,14 +275,14 @@ export default function OwnerPanelScreen() {
       setLoading(true);
 
       if (tab === 'complejos') {
-        // priceByType desde filas
+        // priceByType
         const priceByType = {};
         pbtRows.forEach(({ k, v }) => {
           const key = toTrimOrEmpty(k);
           if (key !== '') priceByType[key] = toNumber(v);
         });
 
-        // horariosBase desde filas (valor coma-separado)
+        // horariosBase
         const horariosBase = {};
         hbRows.forEach(({ k, v }) => {
           const key = toTrimOrEmpty(k);
@@ -283,10 +295,10 @@ export default function OwnerPanelScreen() {
           }
         });
 
-        // TIPOS como números únicos
+        // TIPOS
         const tiposClean = uniq((formC.tipos || []).map((x) => Number(x)).filter((x) => Number.isFinite(x)));
 
-        // CANCHAS: asegurar números y completar tipos faltantes con 0
+        // CANCHAS
         const canchasSanitized = Object.fromEntries(
           Object.entries(formC.canchas || {}).map(([k, val]) => [String(k), toNumber(val)])
         );
@@ -295,37 +307,53 @@ export default function OwnerPanelScreen() {
           if (!(key in canchasSanitized)) canchasSanitized[key] = 0;
         });
 
-        const payload = {
-          ...formC,
+        // Coordenadas numéricas (si ambas válidas)
+        const latNum = isFiniteNum(formC.lat) ? Number(formC.lat) : null;
+        const lngNum = isFiniteNum(formC.lng) ? Number(formC.lng) : null;
+        const hasBothCoords = latNum !== null && lngNum !== null;
+
+        // Construyo sin undefined
+        const basePayload = stripUndefined({
           name: toTrimOrEmpty(formC.name),
           phone: toTrimOrEmpty(formC.phone),
           address: toTrimOrEmpty(formC.address),
+          // campo de referencia textual opcional
           direccion: toTrimOrEmpty(formC.direccion),
           photoUrl: toTrimOrEmpty(formC.photoUrl),
           price: toTrimOrEmpty(formC.price),
           links: linkDrafts.map((x) => toTrimOrEmpty(x)).filter(Boolean),
           tipos: tiposClean,
           servicios: uniq((formC.servicios || []).map((x) => toTrimOrEmpty(x)).filter(Boolean)),
-          lat: formC.lat !== '' ? Number(formC.lat) : undefined,
-          lng: formC.lng !== '' ? Number(formC.lng) : undefined,
           canchas: canchasSanitized,
           priceByType,
           horariosBase,
+          isActive: !!formC.isActive,
           updatedAt: serverTimestamp(),
-        };
+        });
+
+        // Sólo si ambas coords válidas, guardo GeoPoint en *direccion* y también lat/lng numéricos
+        if (hasBothCoords) {
+          basePayload.direccion = new GeoPoint(latNum, lngNum);
+          basePayload.lat = latNum;
+          basePayload.lng = lngNum;
+        } else {
+          // si falta alguna coord, aseguro NO mandar lat/lng (evita undefined en Firestore)
+          delete basePayload.lat;
+          delete basePayload.lng;
+        }
 
         if (editingId) {
-          await updateDoc(doc(db, 'complejos', editingId), payload);
+          await updateDoc(doc(db, 'complejos', editingId), basePayload);
           Alert.alert('Actualizado', 'Complejo guardado');
         } else {
           await addDoc(collection(db, 'complejos'), {
-            ...payload,
+            ...basePayload,
             createdAt: serverTimestamp(),
           });
           Alert.alert('Creado', 'Complejo creado');
         }
       } else if (tab === 'news') {
-        const payload = {
+        const payload = stripUndefined({
           ...formN,
           title: toTrimOrEmpty(formN.title),
           body: toTrimOrEmpty(formN.body),
@@ -333,7 +361,7 @@ export default function OwnerPanelScreen() {
           imageUrl: toTrimOrEmpty(formN.imageUrl),
           tags: (formN.tags || []).map((x) => toTrimOrEmpty(x)).filter(Boolean),
           updatedAt: serverTimestamp(),
-        };
+        });
         if (editingId) {
           await updateDoc(doc(db, 'news', editingId), payload);
           Alert.alert('Actualizado', 'Noticia guardada');
@@ -348,7 +376,7 @@ export default function OwnerPanelScreen() {
         if (formU.isAdmin && !toTrimOrEmpty(formU.adminComplexId)) {
           throw new Error('Si el usuario es Admin, debe tener Complex ID (adminOf)');
         }
-        const payload = {
+        const payload = stripUndefined({
           uid: toTrimOrEmpty(formU.uid) || undefined,
           displayName: toTrimOrEmpty(formU.displayName),
           email: toTrimOrEmpty(formU.email),
@@ -364,7 +392,7 @@ export default function OwnerPanelScreen() {
               ? [toTrimOrEmpty(formU.adminComplexId)]
               : [],
           updatedAt: serverTimestamp(),
-        };
+        });
         if (editingId) {
           await updateDoc(doc(db, 'users', editingId), payload);
           Alert.alert('Actualizado', 'Usuario guardado');
@@ -452,60 +480,81 @@ export default function OwnerPanelScreen() {
     setHbRows((r) => (r.length <= 1 ? [{ k: '', v: '' }] : r.filter((_, idx) => idx !== i)));
 
   // ===== Render lista =====
-  const renderItem = ({ item }) => (
-    <View style={styles.card}>
-      <View style={styles.cardHeader}>
-        <Text style={styles.cardTitle}>
-          {tab === 'users'
-            ? item.displayName || item.email || item.id
-            : item.name || item.title || item.id}
-        </Text>
-        <View style={{ flexDirection: 'row', gap: 8 }}>
-          <TouchableOpacity onPress={() => seleccionar(item)} style={styles.btnSm}>
-            <Text style={styles.btnSmText}>Editar</Text>
-          </TouchableOpacity>
-          <TouchableOpacity onPress={() => borrar(item.id)} style={[styles.btnSm, styles.btnDanger]}>
-            <Text style={styles.btnSmText}>Borrar</Text>
-          </TouchableOpacity>
+  const renderItem = ({ item }) => {
+    // Dirección segura para <Text> (evita render de objeto GeoPoint)
+    const addrStr =
+      typeof item.address === 'string' && item.address.trim() !== ''
+        ? item.address
+        : item?.direccion &&
+          ((typeof item.direccion?.latitude === 'number' && typeof item.direccion?.longitude === 'number') ||
+            (typeof item.direccion?._lat === 'number' && typeof item.direccion?._long === 'number'))
+        ? `${(item.direccion.latitude ?? item.direccion._lat).toFixed(5)}, ${(item.direccion.longitude ?? item.direccion._long).toFixed(5)}`
+        : '—';
+
+    const coordsStr =
+      typeof item.lat === 'number' && typeof item.lng === 'number'
+        ? `${item.lat}, ${item.lng}`
+        : (item?.direccion &&
+            ((typeof item.direccion?.latitude === 'number' && typeof item.direccion?.longitude === 'number') ||
+              (typeof item.direccion?._lat === 'number' && typeof item.direccion?._long === 'number')))
+        ? `${(item.direccion.latitude ?? item.direccion._lat).toFixed(5)}, ${(item.direccion.longitude ?? item.direccion._long).toFixed(5)}`
+        : '—';
+
+    return (
+      <View style={styles.card}>
+        <View style={styles.cardHeader}>
+          <Text style={styles.cardTitle}>
+            {tab === 'users'
+              ? item.displayName || item.email || item.id
+              : item.name || item.title || item.id}
+          </Text>
+          <View style={{ flexDirection: 'row', gap: 8 }}>
+            <TouchableOpacity onPress={() => seleccionar(item)} style={styles.btnSm}>
+              <Text style={styles.btnSmText}>Editar</Text>
+            </TouchableOpacity>
+            <TouchableOpacity onPress={() => borrar(item.id)} style={[styles.btnSm, styles.btnDanger]}>
+              <Text style={styles.btnSmText}>Borrar</Text>
+            </TouchableOpacity>
+          </View>
         </View>
+
+        {tab === 'complejos' && (
+          <>
+            <Text style={styles.cardMeta}>{addrStr}</Text>
+            <Text style={styles.cardMeta}>Tel: {item.phone || '—'}</Text>
+            <Text style={styles.cardMeta}>
+              Tipos: {Array.isArray(item.tipos) ? item.tipos.join(', ') : '—'}
+            </Text>
+            <Text style={styles.cardMeta}>Servicios: {(item.servicios || []).join(', ') || '—'}</Text>
+            <Text style={styles.cardMeta}>Links: {(item.links || []).length ? item.links.length : 0}</Text>
+            <Text style={styles.cardMeta}>Coords: {coordsStr}</Text>
+            <Text style={styles.cardMeta}>Activo: {(item.isActive ?? true) ? 'Sí' : 'No'}</Text>
+          </>
+        )}
+
+        {tab === 'news' && (
+          <>
+            <Text numberOfLines={2} style={styles.cardMeta}>{item.body || '—'}</Text>
+            <Text style={styles.cardMeta}>Tags: {(item.tags || []).join(', ') || '—'}</Text>
+            <Text style={styles.cardMeta}>Activo: {(item.isActive ?? item.active) ? 'Sí' : 'No'}</Text>
+          </>
+        )}
+
+        {tab === 'users' && (
+          <>
+            <Text style={styles.cardMeta}>{item.email || '—'}</Text>
+            <Text style={styles.cardMeta}>
+              Flags: {item.isOwner ? 'Owner ' : ''}{item.isAdmin ? 'Admin ' : ''}{item.isUser ?? true ? 'User' : ''}
+            </Text>
+            <Text style={styles.cardMeta}>
+              adminOf: {Array.isArray(item.adminOf) && item.adminOf.length ? item.adminOf.join(', ') : '—'}
+            </Text>
+          </>
+        )}
       </View>
+    );
+  };
 
-      {tab === 'complejos' && (
-        <>
-          <Text style={styles.cardMeta}>{item.address || item.direccion || '—'}</Text>
-          <Text style={styles.cardMeta}>Tel: {item.phone || '—'}</Text>
-          <Text style={styles.cardMeta}>
-            Tipos: {Array.isArray(item.tipos) ? item.tipos.join(', ') : '—'}
-          </Text>
-          <Text style={styles.cardMeta}>Servicios: {(item.servicios || []).join(', ') || '—'}</Text>
-          <Text style={styles.cardMeta}>Links: {(item.links || []).length ? item.links.length : 0}</Text>
-          <Text style={styles.cardMeta}>
-            Coords: {item.lat != null && item.lng != null ? `${item.lat}, ${item.lng}` : '—'}
-          </Text>
-        </>
-      )}
-
-      {tab === 'news' && (
-        <>
-          <Text numberOfLines={2} style={styles.cardMeta}>{item.body || '—'}</Text>
-          <Text style={styles.cardMeta}>Tags: {(item.tags || []).join(', ') || '—'}</Text>
-          <Text style={styles.cardMeta}>Activo: {(item.isActive ?? item.active) ? 'Sí' : 'No'}</Text>
-        </>
-      )}
-
-      {tab === 'users' && (
-        <>
-          <Text style={styles.cardMeta}>{item.email || '—'}</Text>
-          <Text style={styles.cardMeta}>
-            Flags: {item.isOwner ? 'Owner ' : ''}{item.isAdmin ? 'Admin ' : ''}{item.isUser ?? true ? 'User' : ''}
-          </Text>
-          <Text style={styles.cardMeta}>
-            adminOf: {Array.isArray(item.adminOf) && item.adminOf.length ? item.adminOf.join(', ') : '—'}
-          </Text>
-        </>
-      )}
-    </View>
-  );
   const keyExtractor = (row) => row.id;
 
   // ===== UI =====
@@ -513,7 +562,6 @@ export default function OwnerPanelScreen() {
     <KeyboardAvoidingView behavior={Platform.select({ ios: 'padding', android: undefined })} style={{ flex: 1 }}>
       <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
         <Text style={styles.h1}>Owner Panel</Text>
-        {/* <Text style={styles.subtitle}>Manejo total de BDD (seg&uacute;n tus rules de Firestore)</Text> */}
 
         {/* Tabs */}
         <View style={styles.tabs}>
@@ -536,11 +584,20 @@ export default function OwnerPanelScreen() {
               <TouchableOpacity onPress={limpiar}><Text style={styles.link}>Limpiar</Text></TouchableOpacity>
             </View>
 
+            {/* Activo */}
+            <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 6 }}>
+              <Chip
+                label={`Activo: ${formC.isActive ? 'Sí' : 'No'}`}
+                active={!!formC.isActive}
+                onPress={() => setFormC((s) => ({ ...s, isActive: !s.isActive }))}
+              />
+            </View>
+
             {/* básicos */}
             <TextInput style={styles.input} placeholder="Nombre" value={formC.name} onChangeText={(t) => setFormC((s) => ({ ...s, name: t }))} />
-            <TextInput style={styles.input} placeholder="Tel&eacute;fono" value={formC.phone} onChangeText={(t) => setFormC((s) => ({ ...s, phone: t }))} keyboardType="phone-pad" />
-            <TextInput style={styles.input} placeholder="Direcci&oacute;n" value={formC.address} onChangeText={(t) => setFormC((s) => ({ ...s, address: t }))} />
-            <TextInput style={styles.input} placeholder="Referencia/Direcci&oacute;n (texto)" value={formC.direccion} onChangeText={(t) => setFormC((s) => ({ ...s, direccion: t }))} />
+            <TextInput style={styles.input} placeholder="Tel\u00E9fono" value={formC.phone} onChangeText={(t) => setFormC((s) => ({ ...s, phone: t }))} keyboardType="phone-pad" />
+            <TextInput style={styles.input} placeholder="Direcci\u00F3n (texto visible)" value={formC.address} onChangeText={(t) => setFormC((s) => ({ ...s, address: t }))} />
+            <TextInput style={styles.input} placeholder="Referencia/Direcci\u00F3n (texto)" value={formC.direccion} onChangeText={(t) => setFormC((s) => ({ ...s, direccion: t }))} />
             <TextInput style={styles.input} placeholder="Foto URL" value={formC.photoUrl} onChangeText={(t) => setFormC((s) => ({ ...s, photoUrl: t }))} autoCapitalize="none" />
             <TextInput style={styles.input} placeholder={'Precio visible (string, ej ' + String.fromCharCode(34) + '$45.000' + String.fromCharCode(34) + ')'} value={formC.price} onChangeText={(t) => setFormC((s) => ({ ...s, price: t }))} />
 
@@ -549,7 +606,7 @@ export default function OwnerPanelScreen() {
             <View style={styles.rowAdd}>
               <TextInput
                 style={[styles.input, { flex: 1 }]}
-                placeholder="Ej: 5 (agreg&aacute; de a uno)"
+                placeholder="Ej: 5 (agreg\u00E1 de a uno)"
                 value={tipoInput}
                 onChangeText={setTipoInput}
                 keyboardType="number-pad"
@@ -569,7 +626,7 @@ export default function OwnerPanelScreen() {
             <View style={styles.rowAdd}>
               <TextInput
                 style={[styles.input, { flex: 1 }]}
-                placeholder="Escrib&iacute; un servicio y presion&aacute; + (ej: buffet, estacionamiento)"
+                placeholder="Escrib\u00ED un servicio y presion\u00E1 + (ej: buffet, estacionamiento)"
                 value={servInput}
                 onChangeText={setServInput}
                 autoCapitalize="none"
@@ -612,14 +669,14 @@ export default function OwnerPanelScreen() {
             </View>
 
             {/* priceByType */}
-            <Text style={styles.label}>priceByType (tipo → precio)</Text>
+            <Text style={styles.label}>priceByType (tipo \u2192 precio)</Text>
             {pbtRows.map((row, i) => (
               <RowKV
                 key={`pbt-${i}`}
                 kValue={row.k}
                 vValue={row.v}
                 kPlaceholder="Tipo (ej: 5)"
-                vPlaceholder="Precio (n&uacute;mero)"
+                vPlaceholder="Precio (n\u00FAmero)"
                 onChangeK={(t) => updatePbtRow(i, 'k', t)}
                 onChangeV={(t) => updatePbtRow(i, 'v', t)}
                 onRemove={() => removePbtRow(i)}
@@ -630,7 +687,9 @@ export default function OwnerPanelScreen() {
             </TouchableOpacity>
 
             {/* horariosBase */}
-            <Text style={styles.label}>horariosBase (tipo → {String.fromCharCode(34)}08:00,09:00{String.fromCharCode(34)})</Text>
+            <Text style={styles.label}>
+              {'horariosBase (tipo \u2192 ' + String.fromCharCode(34) + '08:00,09:00' + String.fromCharCode(34) + ')'}
+            </Text>
             {hbRows.map((row, i) => (
               <RowKV
                 key={`hb-${i}`}
@@ -679,7 +738,7 @@ export default function OwnerPanelScreen() {
               <TouchableOpacity onPress={limpiar}><Text style={styles.link}>Limpiar</Text></TouchableOpacity>
             </View>
 
-            <TextInput style={styles.input} placeholder="T&iacute;tulo" value={formN.title} onChangeText={(t) => setFormN((s) => ({ ...s, title: t }))} />
+            <TextInput style={styles.input} placeholder="T\u00EDtulo" value={formN.title} onChangeText={(t) => setFormN((s) => ({ ...s, title: t }))} />
             <TextInput style={[styles.input, { minHeight: 100 }]} placeholder="Cuerpo" value={formN.body} onChangeText={(t) => setFormN((s) => ({ ...s, body: t }))} multiline />
             <TextInput style={styles.input} placeholder="Imagen (image)" value={formN.image} onChangeText={(t) => setFormN((s) => ({ ...s, image: t }))} autoCapitalize="none" />
             <TextInput style={styles.input} placeholder="Imagen URL (imageUrl)" value={formN.imageUrl} onChangeText={(t) => setFormN((s) => ({ ...s, imageUrl: t }))} autoCapitalize="none" />
@@ -713,9 +772,9 @@ export default function OwnerPanelScreen() {
             </View>
 
             <View style={styles.rowChips}>
-              <Chip label={`isUser: ${formU.isUser ? 'S\u00ed' : 'No'}`} active={!!formU.isUser} onPress={() => setFormU((s) => ({ ...s, isUser: !s.isUser }))} />
-              <Chip label={`isAdmin: ${formU.isAdmin ? 'S\u00ed' : 'No'}`} active={!!formU.isAdmin} onPress={() => setFormU((s) => ({ ...s, isAdmin: !s.isAdmin }))} />
-              <Chip label={`isOwner: ${formU.isOwner ? 'S\u00ed' : 'No'}`} active={!!formU.isOwner} onPress={() => setFormU((s) => ({ ...s, isOwner: !s.isOwner }))} />
+              <Chip label={`isUser: ${formU.isUser ? 'S\u00ED' : 'No'}`} active={!!formU.isUser} onPress={() => setFormU((s) => ({ ...s, isUser: !s.isUser }))} />
+              <Chip label={`isAdmin: ${formU.isAdmin ? 'S\u00ED' : 'No'}`} active={!!formU.isAdmin} onPress={() => setFormU((s) => ({ ...s, isAdmin: !s.isAdmin }))} />
+              <Chip label={`isOwner: ${formU.isOwner ? 'S\u00ED' : 'No'}`} active={!!formU.isOwner} onPress={() => setFormU((s) => ({ ...s, isOwner: !s.isOwner }))} />
             </View>
 
             <TextInput style={styles.input} placeholder="Role (user/admin/owner)" value={formU.role} onChangeText={(t) => setFormU((s) => ({ ...s, role: t }))} />
@@ -759,7 +818,6 @@ export default function OwnerPanelScreen() {
 const styles = StyleSheet.create({
   container: { padding: 16, gap: 16 },
   h1: { fontSize: 24, fontWeight: '800' },
-  subtitle: { color: '#666', marginBottom: 8 },
 
   tabs: { flexDirection: 'row', backgroundColor: '#eef1f5', borderRadius: 12, padding: 4, marginBottom: 8 },
   tab: { flex: 1, paddingVertical: 10, borderRadius: 8, alignItems: 'center' },
@@ -802,4 +860,7 @@ const styles = StyleSheet.create({
   btnSmText: { color: '#fff', fontWeight: '700' },
 
   link: { color: '#0a7f3f', fontWeight: '700' },
+
+  rowChips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginVertical: 6 },
+  badge: { backgroundColor: '#eef1f5', borderRadius: 12, paddingHorizontal: 8, paddingVertical: 4, alignSelf: 'flex-start', fontWeight: '700' },
 });

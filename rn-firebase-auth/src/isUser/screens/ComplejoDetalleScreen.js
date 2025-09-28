@@ -291,7 +291,7 @@ export default function ComplejoDetalleScreen({ route, navigation }) {
             {/* <Text style={styles.sectionTitle}>Horarios base</Text> */}
             {horariosByTipo.map((row) => (
               <View key={row.tipo} style={{ marginTop: 6 }}>
-                <Text style={styles.subTitle}>{`Cancha ${row.tipo}`}</Text>
+                <Text style={styles.subTitle}>{`Canchas de ${row.tipo}`}</Text>
                 <View style={styles.horasWrap}>
                   {row.horas.map((h) => (
                     <Text key={`${row.tipo}-${h}`} style={styles.horaPill}>{h}</Text>
