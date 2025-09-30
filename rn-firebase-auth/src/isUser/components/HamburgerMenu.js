@@ -26,24 +26,26 @@ export default function HamburgerMenu() {
   const email = user?.email || profile?.email || '—';
   const isOwner = profile?.isOwner === true;
 
-  const onPressBuscar = () => {
+  const go = (screen, params = {}) => {
     setOpen(false);
-    navigation.navigate('UserTabs', { screen: 'Complejos', params: { openSearch: true } });
+    navigation.navigate(screen, params);
+  };
+
+  const onPressBuscar = () => {
+    go('UserTabs', { screen: 'Complejos', params: { openSearch: true } });
   };
 
   const onPressTorneos = () => {
-    setOpen(false);
-    navigation.navigate('Torneos');
+    go('Torneos');
   };
 
-  // Navega a la screen del owner sin romper nada:
-  // busca en el navigator actual y va subiendo a los padres
-  // hasta encontrar alguna de las rutas conocidas.
+  const onPressMisReservas = () => {
+    go('MyBookings');
+  };
+
   const onPressOwnerStudio = () => {
     setOpen(false);
-
     const candidateNames = ['OwnerPanel', 'OwnerPanelScreen', 'OwnerStudio', 'OwnerStudioScreen'];
-
     let nav = navigation;
     for (let i = 0; i < 4 && nav; i += 1) {
       const state = nav.getState?.();
@@ -55,9 +57,6 @@ export default function HamburgerMenu() {
       }
       nav = nav.getParent?.();
     }
-
-    // Si no encontró ninguna (no debería pasar si registraste la screen en UserStack),
-    // no hacemos nada más que dejar un aviso silencioso.
     console.warn(
       '[HamburgerMenu] No se encontró ninguna screen de Owner (OwnerPanel/OwnerStudio) en los navegadores montados.'
     );
@@ -92,6 +91,8 @@ export default function HamburgerMenu() {
 
           <MenuItem icon="search-outline" label="Buscar" onPress={onPressBuscar} />
           <MenuItem icon="trophy-outline" label="Torneos" onPress={onPressTorneos} />
+          {/* 👇 NUEVO ITEM: Mis reservas */}
+          <MenuItem icon="calendar-outline" label="Mis reservas" onPress={onPressMisReservas} />
 
           {isOwner && (
             <>

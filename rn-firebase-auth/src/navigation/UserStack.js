@@ -7,7 +7,10 @@ import UserTabs from './UserTabs';
 import CheckoutScreen from '../isUser/screens/CheckoutScreen';
 import TorneosScreen from '../isUser/screens/TorneosScreen';
 import ComplejoDetalleScreen from '../isUser/screens/ComplejoDetalleScreen';
-import NewsDetailScreen from '../isUser/screens/NewsDetailScreen'; // 👈 IMPORT NUEVO
+import NewsDetailScreen from '../isUser/screens/NewsDetailScreen';
+
+// 👇 Nueva pantalla: Mis reservas (isUser)
+import MyBookingsScreen from '../isUser/screens/MyBookingsScreen';
 
 // 👇 Owner (ya existen en tu repo)
 import OwnerPanelScreen from '../isOwner/OwnerPanelScreen';
@@ -39,7 +42,6 @@ export default function UserStack() {
         options={{ title: 'Torneos' }}
       />
 
-      {/* 👇 NUEVA RUTA: detalle de noticia/torneo */}
       <Stack.Screen
         name="NewsDetailScreen"
         component={NewsDetailScreen}
@@ -51,6 +53,14 @@ export default function UserStack() {
         component={ComplejoDetalleScreen}
         options={{ title: 'Detalle del complejo' }}
       />
+
+      {/* =================== Mis reservas (usuario) =================== */}
+      <Stack.Screen
+        name="MyBookings"
+        component={MyBookingsScreen}
+        options={{ title: 'Mis reservas' }}
+      />
+      {/* ============================================================= */}
 
       {/* ========= Rutas del OWNER accesibles desde el menú ========= */}
       <Stack.Screen

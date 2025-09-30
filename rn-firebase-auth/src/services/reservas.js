@@ -1,6 +1,7 @@
 // src/services/reservas.js
 import {
   collection,
+  collectionGroup,
   addDoc,
   getCountFromServer,
   query,
@@ -12,6 +13,7 @@ import {
   updateDoc,
   limit,
   getDocs,
+  getDoc,
 } from 'firebase/firestore';
 import { db, auth } from './firebase';
 
@@ -25,7 +27,7 @@ const pad2 = (n) => String(n).padStart(2, '0');
 export const dateToISO = (d) =>
   `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
 
-// Helpers internos para comparaciones de hora (no cambian tu formato)
+// Helpers internos
 const normalizeHora = (h) => {
   const m = String(h).match(/^(\d{1,2}):(\d{2})$/);
   if (!m) return h;
@@ -202,7 +204,7 @@ export async function crearReservaAdmin({
 }
 
 /* -----------------------------------------------------------
- * LECTURAS
+ * LECTURAS (admin)
  * ----------------------------------------------------------*/
 
 export async function ultimasReservas({ complejoId, n = 25 }) {
@@ -224,13 +226,50 @@ export function listenReservasDelDia({ complejoId, fechaISO, onData }) {
 }
 
 /* -----------------------------------------------------------
+ * LECTURAS (usuario)
+ * ----------------------------------------------------------*/
+
+/**
+ * Lista EN VIVO todas las reservas del usuario (collectionGroup),
+ * adjuntando complejoId y, si existe, complejoName.
+ * Orden: fecha/hora ascendente para que sea fácil separarlas en UI.
+ */
+export function listenMisReservas({ userId, onData, onError }) {
+  const cg = collectionGroup(db, 'reservas');
+  const qref = query(
+    cg,
+    where('userId', '==', userId),
+    orderBy('fecha', 'asc'),
+    orderBy('hora', 'asc')
+  );
+
+  const unsub = onSnapshot(qref, async (sn) => {
+    const rows = await Promise.all(sn.docs.map(async (d) => {
+      const data = d.data();
+      // d.ref.path: complejos/{complejoId}/reservas/{reservaId}
+      const path = d.ref.path.split('/');
+      const complejoId = path[1];
+      let complejoName = '';
+      try {
+        const cs = await getDoc(doc(db, 'complejos', complejoId));
+        if (cs.exists()) complejoName = cs.data().name || '';
+      } catch {}
+      return { id: d.id, ...data, complejoId, complejoName };
+    }));
+    onData(rows);
+  }, onError);
+
+  return unsub;
+}
+
+/* -----------------------------------------------------------
  * CANCELACIÓN
  * ----------------------------------------------------------*/
 
 /**
  * Cambia a 'cancelada'. Como ya **no** entra en ESTADOS_ACTIVOS,
  * deja de contarse en consultas de disponibilidad/cupo y la UI
- * (si usa listenCupos) sube la disponibilidad automáticamente.
+ * que filtra por activos desaparece automáticamente.
  */
 export async function cancelarReserva({ complejoId, reservaId }) {
   const uid = auth.currentUser?.uid;
