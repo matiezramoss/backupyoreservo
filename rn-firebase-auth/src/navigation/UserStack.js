@@ -33,32 +33,45 @@ export default function UserStack() {
         options={{
           title: 'Confirmar reserva',
           headerTitleAlign: 'center',
+          headerBackTitle: 'Volver',
         }}
       />
 
       <Stack.Screen
         name="Torneos"
         component={TorneosScreen}
-        options={{ title: 'Torneos' }}
+        options={{
+          title: 'Torneos',
+          headerBackTitle: 'Volver',
+        }}
       />
 
       <Stack.Screen
         name="NewsDetailScreen"
         component={NewsDetailScreen}
-        options={{ title: 'Detalle' }}
+        options={{
+          title: 'Detalle',
+          headerBackTitle: 'Volver',
+        }}
       />
 
       <Stack.Screen
         name="ComplejoDetalle"
         component={ComplejoDetalleScreen}
-        options={{ title: 'Detalle del complejo' }}
+        options={{
+          title: 'Detalle del complejo',
+          headerBackTitle: 'Volver',
+        }}
       />
 
       {/* =================== Mis reservas (usuario) =================== */}
       <Stack.Screen
         name="MyBookings"
         component={MyBookingsScreen}
-        options={{ title: 'Mis reservas' }}
+        options={{
+          title: 'Mis reservas',
+          headerBackTitle: 'Volver',
+        }}
       />
       {/* ============================================================= */}
 
@@ -66,13 +79,19 @@ export default function UserStack() {
       <Stack.Screen
         name="OwnerPanel"
         component={OwnerPanelScreen}
-        options={{ title: 'Owner Panel' }}
+        options={{
+          title: 'Owner Panel',
+          headerBackTitle: 'Volver',
+        }}
       />
 
       <Stack.Screen
         name="OwnerStudio"
         component={OwnerStudioScreen}
-        options={{ title: 'Owner Studio' }}
+        options={{
+          title: 'Owner Studio',
+          headerBackTitle: 'Volver',
+        }}
       />
       {/* ============================================================ */}
     </Stack.Navigator>
