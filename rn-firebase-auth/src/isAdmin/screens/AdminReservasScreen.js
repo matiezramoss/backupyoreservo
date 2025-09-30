@@ -1,375 +1,249 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { View, Text, TextInput, StyleSheet, TouchableOpacity, FlatList, ActivityIndicator, Alert, ScrollView } from 'react-native';
-import { useRoute, useNavigation } from '@react-navigation/native';
-import { collection, doc, getDoc, addDoc, onSnapshot, query, where, serverTimestamp, getDocs, limit } from 'firebase/firestore';
+// src/isAdmin/screens/AdminReservasScreen.js
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { View, Text, StyleSheet, FlatList, TouchableOpacity, TextInput, Alert, ActivityIndicator } from 'react-native';
+import { doc, getDoc } from 'firebase/firestore';
 import { db, auth } from '../../services/firebase';
-import { signOut } from 'firebase/auth';
+import { crearReservaAdmin, listenCupos, dateToISO } from '../../services/reservas';
 
-const ACCENT = '#0a7';
 const pad2 = (n) => String(n).padStart(2, '0');
-const dateToISO = (d) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
-const isValidTipo = (t) => [5, 6, 7, 11].includes(Number(t));
-const toTrim = (v) => String(v ?? '').trim();
-const normalizeHora = (h) => {
-  const m = String(h).match(/^(\d{1,2}):(\d{2})$/);
-  if (!m) return h;
-  const hh = pad2(Number(m[1]));
-  return `${hh}:${m[2]}`;
-};
+const normalizeHora = (h) => { const m = String(h).match(/^(\d{1,2}):(\d{2})$/); return m ? `${pad2(+m[1])}:${m[2]}` : h; };
+const emailOk = (e) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(e || '').trim());
+const phoneOk = (t) => String(t || '').replace(/\D/g, '').length >= 7;
 
-async function crearReservaComoAdmin({
-  complexId,
-  fechaISO,
-  tipo,
-  hora,
-  userId,
-  price,
-  estado = 'confirmada',
-  channel = 'admin',
-  fullName,
-  telefono,
-  email,
-}) {
-  const uid = auth.currentUser?.uid;
-  if (!uid) throw new Error('No hay usuario logueado');
-  if (!complexId) throw new Error('complexId requerido');
+const HORAS = ['00:00','01:00','02:00','03:00','04:00','05:00','06:00','07:00','08:00','09:00','10:00','11:00','12:00','13:00','14:00','15:00','16:00','17:00','18:00','19:00','20:00','21:00','22:00','23:00'];
 
-  const horaNorm = normalizeHora(hora);
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(fechaISO)) throw new Error('Fecha inválida (YYYY-MM-DD)');
-  if (!/^\d{2}:\d{2}$/.test(horaNorm)) throw new Error('Hora inválida');
-  const tipoN = Number(tipo);
-  if (!isValidTipo(tipoN)) throw new Error('Tipo inválido (5/6/7/11)');
-
-  const key = `${fechaISO}|${tipoN}|${horaNorm}`;
-  const payload = {
-    key,
-    fecha: fechaISO,
-    tipo: tipoN,
-    hora: horaNorm,
-    userId: toTrim(userId) || uid,
-    estado,
-    createdAt: serverTimestamp(),
-    createdBy: uid,
-    channel,
-    ...(price !== undefined && price !== null && price !== '' ? { price } : {}),
-    ...(toTrim(fullName) ? { fullName: toTrim(fullName), nombre: toTrim(fullName) } : {}),
-    ...(toTrim(telefono) ? { telefono: toTrim(telefono), phone: toTrim(telefono) } : {}),
-    ...(toTrim(email) ? { email: toTrim(email) } : {}),
-  };
-
-  const colRef = collection(db, 'complejos', complexId, 'reservas');
-  await addDoc(colRef, payload);
+async function resolveComplexIdFromUser() {
+  const me = await getDoc(doc(db, 'users', auth.currentUser.uid));
+  if (me.exists()) {
+    const u = me.data() || {};
+    if (u.isAdmin === true && Array.isArray(u.adminOf) && u.adminOf.length > 0) return String(u.adminOf[0]);
+  }
+  return null;
 }
 
-function useDays(count = 14) {
-  return useMemo(() => {
-    const out = [];
-    const now = new Date();
-    for (let i = 0; i < count; i++) {
-      const d = new Date(now);
-      d.setDate(now.getDate() + i);
-      out.push({
-        iso: dateToISO(d),
-        label: `${pad2(d.getDate())}/${pad2(d.getMonth() + 1)}`,
-        dow: ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'][d.getDay()],
-      });
-    }
-    return out;
-  }, [count]);
-}
+export default function AdminReservasScreen({ route }) {
+  const complexIdParam = route.params?.complexId || null;
 
-function DayCarousel({ valueISO, onChange }) {
-  const days = useDays(14);
-  return (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 12, gap: 8 }}>
-      {days.map((d) => {
-        const active = d.iso === valueISO;
-        return (
-          <TouchableOpacity key={d.iso} onPress={() => onChange(d.iso)} style={[styles.pill, active && styles.pillActive]}>
-            <Text style={[styles.pillDow, active && styles.pillDowActive]}>{d.dow}</Text>
-            <Text style={[styles.pillDate, active && styles.pillDateActive]}>{d.label}</Text>
-          </TouchableOpacity>
-        );
-      })}
-    </ScrollView>
-  );
-}
+  const [complexId, setComplexId] = useState(complexIdParam);
+  const [resolving, setResolving] = useState(!complexIdParam);
 
-export default function AdminReservasScreen() {
-  const route = useRoute();
-  const navigation = useNavigation();
-  const { complexId: complexIdParam, initialDateISO, initialTipo } = route.params || {};
-
-  const [complexId, setComplexId] = useState(complexIdParam || null);
-  const [resolviendoCX, setResolviendoCX] = useState(false);
-
-  const [loading, setLoading] = useState(true);
   const [complejo, setComplejo] = useState(null);
+  const [fechaISO, setFechaISO] = useState(dateToISO(new Date()));
+  const [tipo, setTipo] = useState(5);
+  const [form, setForm] = useState({ email: '', nombre: '', telefono: '' });
+  const [touched, setTouched] = useState({ email: false, nombre: false, telefono: false });
 
-  const [fecha, setFecha] = useState(() => (typeof initialDateISO === 'string' ? initialDateISO : dateToISO(new Date())));
-  const [email, setEmail] = useState('');
-  const [nombre, setNombre] = useState('');
-  const [telefono, setTelefono] = useState('');
-  const [price, setPrice] = useState('');
+  const [ocupadosMap, setOcupadosMap] = useState({});
+  const listenersRef = useRef([]);
 
-  const [tipo, setTipo] = useState(initialTipo || 5);
-  const [reservas, setReservas] = useState(null);
-
-  useEffect(() => {
-    const safeBack = () => {
-      const state = navigation.getState();
-      const canBack = navigation.canGoBack() && state?.index > 0;
-      if (canBack) navigation.goBack();
-      else navigation.navigate('AdminHome');
-    };
-
-    navigation.setOptions({
-      title: 'Reservas',
-      headerLeft: () => (
-        <TouchableOpacity onPress={safeBack}>
-          <Text style={{ color: ACCENT, fontWeight: '800' }}>{'‹  Panel'}</Text>
-        </TouchableOpacity>
-      ),
-      headerRight: () => (
-        <TouchableOpacity
-          onPress={async () => {
-            try { await signOut(auth); } catch (e) {
-              Alert.alert('No pudimos salir', e?.message || 'Intentá de nuevo');
-            }
-          }}
-        >
-          <Text style={{ fontWeight: '800' }}>Salir</Text>
-        </TouchableOpacity>
-      ),
-    });
-  }, [navigation]);
+  const formOK = emailOk(form.email) && form.nombre.trim().length >= 2 && phoneOk(form.telefono);
 
   useEffect(() => {
-    const uid = auth.currentUser?.uid;
-    if (complexId || !uid) return;
-    (async () => {
-      try {
-        setResolviendoCX(true);
-        const qAdmin = query(collection(db, 'complejos'), where('adminUids', 'array-contains', uid), limit(1));
-        const s1 = await getDocs(qAdmin);
-        if (!s1.empty) { setComplexId(s1.docs[0].id); return; }
-        const qFirst = query(collection(db, 'complejos'), limit(1));
-        const s2 = await getDocs(qFirst);
-        if (!s2.empty) { setComplexId(s2.docs[0].id); return; }
-        Alert.alert('Sin complejo', 'Tu usuario no está asociado a ningún complejo.');
-      } catch (e) {
-        console.error('resolver complexId', e);
-        Alert.alert('Error', e?.message || 'No se pudo asociar tu complejo.');
-      } finally {
-        setResolviendoCX(false);
-      }
-    })();
+    if (complexId) return;
+    let alive = true;
+    (async () => { setResolving(true); const id = await resolveComplexIdFromUser(); if (alive) { setComplexId(id); setResolving(false); } })();
+    return () => { alive = false; };
   }, [complexId]);
 
   useEffect(() => {
-    if (!complexId) { setLoading(false); return; }
-    (async () => {
-      try {
-        setLoading(true);
-        const snap = await getDoc(doc(db, 'complejos', complexId));
-        if (snap.exists()) {
-          const data = { id: snap.id, ...snap.data() };
-          setComplejo(data);
-          const tipos = Array.isArray(data.tipos) ? data.tipos.map(Number) : [];
-          if (tipos.length && !tipos.includes(Number(tipo))) setTipo(tipos[0]);
-        } else {
-          setComplejo(null);
-        }
-      } catch (e) {
-        console.error('get complejo', e);
-        Alert.alert('Error', e?.message || 'No se pudo cargar el complejo');
-      } finally {
-        setLoading(false);
-      }
-    })();
+    if (!complexId) return;
+    let alive = true;
+    (async () => { const snap = await getDoc(doc(db, 'complejos', complexId)); if (alive) setComplejo(snap.exists() ? { id: snap.id, ...snap.data() } : null); })();
+    return () => { alive = false; };
   }, [complexId]);
 
   useEffect(() => {
-    if (!complexId || !isValidTipo(tipo) || !fecha) return;
-    const qref = query(
-      collection(db, 'complejos', complexId, 'reservas'),
-      where('fecha', '==', fecha),
-      where('tipo', '==', Number(tipo))
-    );
-    const unsub = onSnapshot(qref, (sn) => {
-      const arr = sn.docs.map((d) => ({ id: d.id, ...d.data() }));
-      arr.sort((a, b) => String(normalizeHora(a.hora)).localeCompare(String(normalizeHora(b.hora))));
-      setReservas(arr);
-    }, (err) => {
-      Alert.alert('Error', err?.message || 'No se pudo cargar reservas');
-    });
-    return unsub;
-  }, [complexId, fecha, tipo]);
-
-  const horarios = useMemo(() => {
-    const map = complejo?.horariosBase || {};
-    const arr =
-      Array.isArray(map?.[String(tipo)]) ? map[String(tipo)] :
-      Array.isArray(map?.[Number(tipo)]) ? map[Number(tipo)] : [];
-    return [...arr].map(normalizeHora).sort();
-  }, [complejo, tipo]);
-
-  const capacidad = useMemo(() => {
-    const can = complejo?.canchas || {};
-    return Number(can?.[String(tipo)] ?? 0);
-  }, [complejo, tipo]);
-
-  const countByHora = useMemo(() => {
-    const m = {};
-    if (Array.isArray(reservas)) {
-      reservas.forEach((r) => {
-        const h = normalizeHora(r.hora);
-        m[h] = (m[h] || 0) + 1;
+    listenersRef.current.forEach((u) => { try { u(); } catch {} });
+    listenersRef.current = [];
+    if (!complexId) return;
+    HORAS.forEach((h) => {
+      const { unsubscribe } = listenCupos({
+        complejoId: complexId, fecha: fechaISO, tipo, hora: h,
+        onChange: (ocupados) => setOcupadosMap((prev) => ({ ...prev, [h]: ocupados })),
       });
-    }
-    return m;
-  }, [reservas]);
+      listenersRef.current.push(unsubscribe);
+    });
+    return () => { listenersRef.current.forEach((u) => { try { u(); } catch {} }); listenersRef.current = []; };
+  }, [complexId, fechaISO, tipo]);
 
-  const onCrear = useCallback(async (horaRaw) => {
+  const capacidadTipo = useMemo(() => {
+    if (!complejo || !complejo.canchas) return 0;
+    const v = complejo.canchas?.[String(tipo)] ?? complejo.canchas?.[tipo] ?? 0;
+    return Number(v) || 0;
+  }, [complejo, tipo]);
+
+  const disponibles = (h) => Math.max(0, (Number(capacidadTipo) || 0) - Number(ocupadosMap[h] || 0));
+  const canCreateAt = (h) => disponibles(h) > 0 && formOK;
+
+  const onCreate = async (hora) => {
     try {
-      if (!complexId) throw new Error('Falta complexId');
-      if (!isValidTipo(tipo)) throw new Error('Tipo inválido (5/6/7/11)');
-      const hora = normalizeHora(horaRaw);
-      if (!/^\d{2}:\d{2}$/.test(hora)) throw new Error('Hora inválida');
-
-      const uidDestino = auth.currentUser?.uid;
-      const ocupadas = countByHora[hora] || 0;
-      if (ocupadas >= capacidad) {
-        Alert.alert('Sin cupo', 'Ya no hay disponibilidad en ese horario.');
+      if (!complexId) throw new Error('Falta complejo');
+      if (!formOK) {
+        setTouched({ email: true, nombre: true, telefono: true });
+        Alert.alert('Datos incompletos', 'Completá email, nombre y teléfono.');
         return;
       }
+      if (!canCreateAt(hora)) { Alert.alert('Sin cupo', 'No hay disponibilidad en ese horario.'); return; }
 
-      await crearReservaComoAdmin({
-        complexId,
-        fechaISO: fecha,
-        tipo,
-        hora,
-        userId: uidDestino,
-        price: price !== '' ? (isNaN(Number(price)) ? String(price) : Number(price)) : undefined,
-        estado: 'confirmada',
-        channel: 'admin',
-        fullName: nombre,
-        telefono,
-        email,
+      await crearReservaAdmin({
+        complejoId: complexId, fecha: fechaISO, tipo, hora, userId: null,
+        meta: { fullName: form.nombre.trim(), phone: form.telefono.trim(), email: form.email.trim().toLowerCase() },
       });
 
-      Alert.alert('Reserva creada', `Tipo ${tipo} • ${fecha} ${hora}`);
-      // opcional limpiar:
-      // setEmail(''); setNombre(''); setTelefono(''); setPrice('');
+      // ✅ Aviso de creación exitosa
+      Alert.alert('Reserva creada', `Se creó la reserva F${tipo} para ${hora} el ${fechaISO}.`);
+
+      // (opcional) podés limpiar campos si querés:
+      // setForm({ email: '', nombre: '', telefono: '' });
+
     } catch (e) {
-      console.error('crear', e);
-      Alert.alert('Error', e?.message || 'No se pudo crear la reserva');
+      Alert.alert('Error', String(e?.message || e));
     }
-  }, [complexId, fecha, tipo, price, capacidad, countByHora, nombre, telefono, email]);
+  };
 
-  if ((loading && !complejo) || resolviendoCX) {
-    return (
-      <View style={styles.center}>
-        <ActivityIndicator />
-        <Text style={{ marginTop: 8 }}>{resolviendoCX ? 'Asociando tu complejo…' : 'Cargando…'}</Text>
-      </View>
-    );
-  }
+  if (resolving || (complexId && !complejo)) return (
+    <View style={s.center}>
+      <ActivityIndicator />
+      <Text style={s.muted}>Cargando…</Text>
+    </View>
+  );
+  if (!complexId) return (
+    <View style={s.center}>
+      <Text style={s.error}>Este usuario no administra ningún complejo.</Text>
+    </View>
+  );
 
-  if (!complexId || !complejo) {
-    return (
-      <View style={styles.center}>
-        <Text style={{ fontWeight: '800' }}>No se encontró el complejo.</Text>
-      </View>
-    );
-  }
-
-  const tiposArr = Array.isArray(complejo.tipos) ? complejo.tipos.map(Number) : [5, 6, 7, 11];
+  const emailErr = touched.email && !emailOk(form.email);
+  const nombreErr = touched.nombre && form.nombre.trim().length < 2;
+  const telErr = touched.telefono && !phoneOk(form.telefono);
 
   return (
-    <View style={{ flex: 1 }}>
-      <View style={styles.tiposRow}>
-        {tiposArr.map((t) => {
-          const active = Number(t) === Number(tipo);
+    <View style={{ flex: 1, padding: 16 }}>
+      {/* Tabs tipo */}
+      <View style={{ flexDirection: 'row', gap: 12, marginBottom: 12 }}>
+        {[5,6,7,11].map((t) => (
+          <TouchableOpacity key={t} onPress={() => setTipo(t)} style={[s.tab, tipo===t && s.tabActive]}>
+            <Text style={[s.tabTxt, tipo===t && s.tabTxtActive]}>{t}</Text>
+          </TouchableOpacity>
+        ))}
+      </View>
+
+      {/* Fechas (hoy ±) */}
+      <View style={{ flexDirection: 'row', gap: 8, marginBottom: 12 }}>
+        {[-1,0,1,2,3,4,5].map((off) => {
+          const d = new Date(); d.setDate(d.getDate()+off);
+          const iso = dateToISO(d);
+          const label = `${['Dom','Lun','Mar','Mié','Jue','Vie','Sáb'][d.getDay()]} ${pad2(d.getDate())}/${pad2(d.getMonth()+1)}`;
+          const active = fechaISO===iso;
           return (
-            <TouchableOpacity key={String(t)} onPress={() => setTipo(Number(t))} style={[styles.tipoPill, active && styles.tipoPillActive]}>
-              <Text style={[styles.tipoPillTxt, active && styles.tipoPillTxtActive]}>{t}</Text>
+            <TouchableOpacity key={off} onPress={() => setFechaISO(iso)} style={[s.chip, active && s.chipActive]}>
+              <Text style={[s.chipTxt, active && s.chipTxtActive]}>{label}</Text>
             </TouchableOpacity>
           );
         })}
       </View>
 
-      <View style={{ marginTop: 4, marginBottom: 8 }}>
-        <Text style={[styles.label, { marginLeft: 12 }]}>Fecha</Text>
-        <DayCarousel valueISO={fecha} onChange={setFecha} />
+      {/* Inputs requeridos */}
+      <View style={{ gap: 6, marginBottom: 8 }}>
+        <TextInput
+          style={[s.input, emailErr && s.inputErr]}
+          placeholder="Email del jugador*"
+          value={form.email}
+          onBlur={() => setTouched((p)=>({...p,email:true}))}
+          onChangeText={(v)=>setForm((p)=>({...p,email:v}))}
+          autoCapitalize="none"
+          keyboardType="email-address"
+        />
+        {emailErr && <Text style={s.errMsg}>Ingresá un email válido</Text>}
+
+        <TextInput
+          style={[s.input, nombreErr && s.inputErr]}
+          placeholder="Nombre y apellido*"
+          value={form.nombre}
+          onBlur={() => setTouched((p)=>({...p,nombre:true}))}
+          onChangeText={(v)=>setForm((p)=>({...p,nombre:v}))}
+        />
+        {nombreErr && <Text style={s.errMsg}>Nombre requerido (mín. 2 caracteres)</Text>}
+
+        <TextInput
+          style={[s.input, telErr && s.inputErr]}
+          placeholder="Teléfono*"
+          value={form.telefono}
+          onBlur={() => setTouched((p)=>({...p,telefono:true}))}
+          onChangeText={(v)=>setForm((p)=>({...p,telefono:v}))}
+          keyboardType="phone-pad"
+        />
+        {telErr && <Text style={s.errMsg}>Teléfono inválido</Text>}
       </View>
 
-      <View style={{ paddingHorizontal: 12 }}>
-        <TextInput value={email} onChangeText={setEmail} placeholder="Email del jugador*" style={styles.input} autoCapitalize="none" keyboardType="email-address" />
-        <TextInput value={nombre} onChangeText={setNombre} placeholder="Nombre y apellido*" style={styles.input} />
-        <TextInput value={telefono} onChangeText={setTelefono} placeholder="Teléfono*" style={styles.input} keyboardType="phone-pad" />
-        <Text style={{ color: '#666', marginTop: 4 }}>
-          Capacidad cancha de {tipo}:{' '}<Text style={{ fontWeight: '800' }}>{capacidad}</Text> disponibles
-        </Text>
-      </View>
+      <Text style={s.cap}>Capacidad cancha de {tipo}: {capacidadTipo} disponibles</Text>
 
       <FlatList
-        data={horarios}
-        keyExtractor={(h) => h}
-        contentContainerStyle={{ padding: 12, paddingBottom: 24 }}
-        ItemSeparatorComponent={() => <View style={{ height: 12 }} />}
+        data={HORAS}
+        keyExtractor={(h)=>h}
+        ItemSeparatorComponent={() => <View style={{ height: 10 }} />}
         renderItem={({ item: hora }) => {
-          const ocupadas = countByHora[hora] || 0;
-          const restantes = Math.max(capacidad - ocupadas, 0);
-          const ocupado = restantes === 0;
+          const disp = disponibles(hora);
+          const enabled = canCreateAt(hora);
           return (
-            <View style={styles.slotRow}>
-              <Text style={styles.slotHora}>{hora}</Text>
-              <View style={[styles.slotStatus, ocupado ? styles.slotOcupado : styles.slotLibre]}>
-                <Text style={[styles.slotStatusTxt, ocupado ? styles.slotOcupadoTxt : styles.slotLibreTxt]}>
-                  {ocupado ? 'Ocupado' : `Libre (${restantes})`}
-                </Text>
-              </View>
-              <TouchableOpacity style={[styles.btnCrear, ocupado && { opacity: 0.4 }]} disabled={ocupado} onPress={() => onCrear(hora)}>
-                <Text style={styles.btnCrearTxt}>+ Crear</Text>
+            <View style={s.rowSlot}>
+              <Text style={s.hora}>{hora}</Text>
+              <View style={s.badgeFree}><Text style={s.badgeFreeTxt}>{disp > 0 ? `Libre (${disp})` : 'Completo'}</Text></View>
+              <TouchableOpacity disabled={!enabled} onPress={() => onCreate(hora)} style={[s.btnCreate, !enabled && s.btnCreateDisabled]}>
+                <Text style={s.btnCreateTxt}>+ Crear</Text>
               </TouchableOpacity>
             </View>
           );
         }}
-        ListEmptyComponent={<View style={styles.center}><Text style={{ color: '#666' }}>No hay horarios para este tipo.</Text></View>}
+        contentContainerStyle={{ paddingVertical: 8 }}
       />
+
+      {!formOK && (
+        <Text style={{ marginTop: 8, color: '#b00', fontWeight: '700' }}>
+          Completá email, nombre y teléfono para habilitar la creación.
+        </Text>
+      )}
     </View>
   );
 }
 
-const styles = StyleSheet.create({
-  center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+function Center({ text, error }) {
+  return (
+    <View style={s.center}>
+      <ActivityIndicator />
+      <Text style={[s.muted, error && { color: '#b00', fontWeight: '800' }]}>{text}</Text>
+    </View>
+  );
+}
 
-  tiposRow: { flexDirection: 'row', gap: 8, paddingHorizontal: 12, marginBottom: 8 },
-  tipoPill: { paddingVertical: 8, paddingHorizontal: 12, borderRadius: 18, backgroundColor: '#f0f3f5' },
-  tipoPillActive: { backgroundColor: ACCENT },
-  tipoPillTxt: { fontWeight: '800', color: '#333' },
-  tipoPillTxtActive: { color: '#fff' },
+const s = StyleSheet.create({
+  tab: { borderWidth:1,borderColor:'#0a7',borderRadius:999,paddingHorizontal:10,paddingVertical:6 },
+  tabActive: { backgroundColor:'#0a7' },
+  tabTxt: { color:'#0a7', fontWeight:'800' },
+  tabTxtActive: { color:'#fff' },
 
-  pill: { backgroundColor: '#fff', borderWidth: 1, borderColor: '#e3e3e3', borderRadius: 12, paddingHorizontal: 12, paddingVertical: 8, alignItems: 'center' },
-  pillActive: { backgroundColor: ACCENT, borderColor: ACCENT },
-  pillDow: { fontSize: 11, color: '#666', fontWeight: '700' },
-  pillDowActive: { color: '#fff' },
-  pillDate: { fontSize: 14, fontWeight: '900', color: '#111' },
-  pillDateActive: { color: '#fff' },
+  chip: { borderWidth:1,borderColor:'#ccc',borderRadius:12,paddingHorizontal:10,paddingVertical:6, backgroundColor:'#fff' },
+  chipActive: { backgroundColor:'#2aa26d', borderColor:'#2aa26d' },
+  chipTxt: { color:'#444', fontWeight:'700' },
+  chipTxtActive: { color:'#fff' },
 
-  label: { fontWeight: '700' },
-  input: { backgroundColor: '#fff', borderWidth: 1, borderColor: '#e3e3e3', borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, marginTop: 8 },
+  input: { height:44, borderWidth:1, borderColor:'#ddd', borderRadius:10, paddingHorizontal:12, backgroundColor:'#fff' },
+  inputErr: { borderColor: '#e88' },
+  errMsg: { color: '#b00', marginTop: 2 },
 
-  slotRow: { padding: 10, borderRadius: 12, backgroundColor: '#fff', borderWidth: 1, borderColor: '#e8ecef', flexDirection: 'row', alignItems: 'center', gap: 10 },
-  slotHora: { width: 56, fontWeight: '900', color: '#111' },
+  cap: { color:'#666', marginTop:4, marginBottom:8 },
 
-  slotStatus: { flex: 1, paddingVertical: 10, borderRadius: 999, alignItems: 'center' },
-  slotLibre: { backgroundColor: '#e8f6ee' },
-  slotLibreTxt: { color: ACCENT, fontWeight: '800' },
-  slotOcupado: { backgroundColor: '#eee' },
-  slotOcupadoTxt: { color: '#999', fontWeight: '800' },
+  rowSlot: { flexDirection:'row', alignItems:'center', gap:12, backgroundColor:'#fff', borderRadius:16, borderWidth:1, borderColor:'#eee', padding:12 },
+  hora: { fontWeight:'900', color:'#111', width:64 },
 
-  btnCrear: { paddingVertical: 10, paddingHorizontal: 12, backgroundColor: ACCENT, borderRadius: 12 },
-  btnCrearTxt: { color: '#fff', fontWeight: '800' },
+  badgeFree: { flex:1, backgroundColor:'#eaf7ee', borderRadius:24, alignItems:'center', justifyContent:'center', height:44 },
+  badgeFreeTxt: { color:'#2aa26d', fontWeight:'900' },
+
+  btnCreate: { backgroundColor:'#2aa26d', paddingHorizontal:14, paddingVertical:10, borderRadius:12 },
+  btnCreateDisabled: { backgroundColor:'#9fcfb6' },
+  btnCreateTxt: { color:'#fff', fontWeight:'900' },
+
+  center: { flex:1, alignItems:'center', justifyContent:'center', gap:8 },
+  muted: { color:'#666' },
+  error: { color:'#b00', fontWeight:'800' },
 });
