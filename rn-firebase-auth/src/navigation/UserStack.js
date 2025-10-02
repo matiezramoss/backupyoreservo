@@ -1,7 +1,7 @@
 // src/navigation/UserStack.js
 import React from 'react';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
-
+import MpSandboxScreen from '../isUser/screens/MpSandboxScreen';
 // Tabs y pantallas de usuario
 import UserTabs from './UserTabs';
 import CheckoutScreen from '../isUser/screens/CheckoutScreen';
@@ -94,6 +94,11 @@ export default function UserStack() {
         }}
       />
       {/* ============================================================ */}
+      <Stack.Screen
+  name="MpSandbox"
+  component={MpSandboxScreen}
+  options={{ title: 'Pago de prueba' }}
+/>
     </Stack.Navigator>
   );
 }

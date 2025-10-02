@@ -8,16 +8,20 @@ import {
   TouchableWithoutFeedback,
   StyleSheet,
   Platform,
+  Alert,
+  ActivityIndicator,
 } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useNavigation } from '@react-navigation/native';
 import { useAuth } from '../../context/AuthProvider';
 import { signOut } from '../../services/auth';
+import { pagarPrueba } from '../../services/mpService';
 
 export default function HamburgerMenu() {
   const navigation = useNavigation();
   const { user, profile } = useAuth?.() || {};
   const [open, setOpen] = useState(false);
+  const [paying, setPaying] = useState(false);
 
   const displayName = useMemo(
     () => profile?.displayName || user?.displayName || 'Usuario',
@@ -67,6 +71,19 @@ export default function HamburgerMenu() {
     await signOut();
   };
 
+  // 👇 Acción directa: crear preferencia y abrir checkout (sandbox o prod según flag env)
+  const onPressPagoPrueba = async () => {
+    try {
+      setPaying(true);
+      await pagarPrueba();
+      setOpen(false);
+    } catch (e) {
+      Alert.alert('Error', String(e?.message || e));
+    } finally {
+      setPaying(false);
+    }
+  };
+
   return (
     <>
       <TouchableOpacity onPress={() => setOpen(true)} style={{ paddingHorizontal: 12 }}>
@@ -91,8 +108,25 @@ export default function HamburgerMenu() {
 
           <MenuItem icon="search-outline" label="Buscar" onPress={onPressBuscar} />
           <MenuItem icon="trophy-outline" label="Torneos" onPress={onPressTorneos} />
-          {/* 👇 NUEVO ITEM: Mis reservas */}
           <MenuItem icon="calendar-outline" label="Mis reservas" onPress={onPressMisReservas} />
+
+          {/* Pago de prueba directo */}
+          <TouchableOpacity
+            onPress={onPressPagoPrueba}
+            style={styles.item}
+            activeOpacity={0.8}
+            disabled={paying}
+          >
+            <Ionicons name="card-outline" size={20} color="#111" />
+            <Text style={styles.itemText}>
+              {paying ? 'Generando pago…' : 'Pago de prueba (MP)'}
+            </Text>
+            {paying ? (
+              <ActivityIndicator size="small" />
+            ) : (
+              <Ionicons name="chevron-forward" size={18} color="#999" />
+            )}
+          </TouchableOpacity>
 
           {isOwner && (
             <>
