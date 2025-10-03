@@ -164,15 +164,6 @@ export default function ComplejoDetalleScreen({ route, navigation }) {
     });
   }, [navigation, data?.name]);
 
-  const tiposList = useMemo(() => {
-    const t = data?.tipos;
-    if (Array.isArray(t) && t.length) return t.map(String);
-    if (data?.canchas && typeof data.canchas === 'object') {
-      return Object.keys(data.canchas).filter((k) => Number.isFinite(Number(k)));
-    }
-    return [];
-  }, [data]);
-
   const horariosByTipo = useMemo(() => {
     const hb = data?.horariosBase || {};
     const result = [];
@@ -263,32 +254,9 @@ export default function ComplejoDetalleScreen({ route, navigation }) {
         {/* Redes sociales */}
         <SocialButtons redes={data.redes || {}} website={website} />
 
-        {/* Tipos / Canchas */}
-        {/* {!!tiposList.length && (
-          <View style={{ marginTop: 16 }}>
-            <Text style={styles.sectionTitle}>Tipos de cancha</Text>
-            <FlatList
-              data={tiposList}
-              keyExtractor={(t) => t}
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={{ gap: 8, paddingVertical: 8 }}
-              renderItem={({ item }) => (
-                <View style={styles.typeChip}>
-                  <Text style={styles.typeChipText}>{item}</Text>
-                  {!!(data.canchas && data.canchas[item]) && (
-                    <Text style={styles.typeChipBadge}>{`x${data.canchas[item]}`}</Text>
-                  )}
-                </View>
-              )}
-            />
-          </View>
-        )} */}
-
         {/* Horarios base por tipo */}
         {!!horariosByTipo.length && (
           <View style={{ marginTop: 12 }}>
-            {/* <Text style={styles.sectionTitle}>Horarios base</Text> */}
             {horariosByTipo.map((row) => (
               <View key={row.tipo} style={{ marginTop: 6 }}>
                 <Text style={styles.subTitle}>{`Canchas de ${row.tipo}`}</Text>
@@ -301,6 +269,26 @@ export default function ComplejoDetalleScreen({ route, navigation }) {
             ))}
           </View>
         )}
+
+        {/* ===== Botón para reservar directamente en este complejo (nueva screen) ===== */}
+        <TouchableOpacity
+          onPress={() =>
+            navigation.navigate('DisponibilidadComplejo', { complejoId: data.id })
+          }
+          style={{
+            marginTop: 16,
+            backgroundColor: '#0a7',
+            paddingVertical: 12,
+            borderRadius: 10,
+            alignItems: 'center',
+          }}
+          activeOpacity={0.9}
+        >
+          <Text style={{ color: '#fff', fontWeight: '800' }}>
+            Reservar en este complejo
+          </Text>
+        </TouchableOpacity>
+        {/* ========================================================================== */}
       </View>
     </ScrollView>
   );
@@ -365,12 +353,4 @@ const styles = StyleSheet.create({
 
   horasWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 6 },
   horaPill: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12, backgroundColor: '#f5f5f5', fontWeight: '700', color: '#333' },
-
-  typeChip: {
-    flexDirection: 'row', alignItems: 'center', gap: 6,
-    paddingHorizontal: 12, paddingVertical: 8, backgroundColor: '#fff',
-    borderRadius: 14, borderWidth: 1, borderColor: '#ddd',
-  },
-  typeChipText: { fontWeight: '900', color: '#111' },
-  typeChipBadge: { fontWeight: '900', color: '#0a7' },
 });

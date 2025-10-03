@@ -1,0 +1,403 @@
+// src/isUser/screens/DisponibilidadComplejoScreen.js
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  View, Text, StyleSheet, FlatList, TouchableOpacity, ActivityIndicator,
+} from 'react-native';
+import { useRoute, useNavigation } from '@react-navigation/native';
+import { db } from '../../services/firebase';
+import { doc, getDoc } from 'firebase/firestore';
+import { contarReservas } from '../../services/reservas';
+
+const TIPO_OPCIONES = [5, 6, 7, 11];
+const MONTHS_ES = ['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
+const DAYS_ES   = ['Domingo','Lunes','Martes','Miércoles','Jueves','Viernes','Sábado'];
+
+const pad2 = (n) => String(n).padStart(2, '0');
+
+const todayStr = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${pad2(d.getMonth()+1)}-${pad2(d.getDate())}`;
+};
+
+const parseYmd = (ymd) => {
+  const [y, m, d] = (ymd || todayStr()).split('-').map(Number);
+  return new Date(y, (m||1)-1, d||1);
+};
+
+const ymdLocal = (date) =>
+  `${date.getFullYear()}-${pad2(date.getMonth()+1)}-${pad2(date.getDate())}`;
+
+function getNextDays(n = 14) {
+  const arr = [];
+  const base = new Date();
+  for (let i = 0; i < n; i++) {
+    const d = new Date(base);
+    d.setDate(d.getDate() + i);
+    arr.push({
+      key: ymdLocal(d),
+      date: d,
+      dayName: DAYS_ES[d.getDay()],
+      dayNum: d.getDate(),
+      monthName: MONTHS_ES[d.getMonth()],
+      isToday: i === 0,
+    });
+  }
+  return arr;
+}
+
+const uniqSorted = (arr) =>
+  Array.from(new Set(arr)).sort((a, b) => {
+    const [ha, ma = 0] = a.split(':').map(Number);
+    const [hb, mb = 0] = b.split(':').map(Number);
+    return ha === hb ? ma - mb : ha - hb;
+  });
+
+/* -------------------- precio -------------------- */
+function parseNumberLoose(v) {
+  if (typeof v === 'number' && Number.isFinite(v)) return v;
+  if (typeof v === 'string') {
+    const cleaned = v.replace(/[^\d.,]/g, '').replace(/\./g, '').replace(',', '.');
+    const num = Number(cleaned);
+    if (Number.isFinite(num)) return num;
+  }
+  return null;
+}
+function pickPriceForTipo(complejo, tipo) {
+  const map = complejo?.priceByType || null;
+  if (map && (String(tipo) in map || tipo in map)) {
+    const val = map[String(tipo)] ?? map[tipo];
+    const n = parseNumberLoose(val);
+    if (n !== null) return n;
+  }
+  const n2 = parseNumberLoose(complejo?.price);
+  if (n2 !== null) return n2;
+  return null;
+}
+function formatArs(n) {
+  try { return '$' + Number(n).toLocaleString('es-AR'); } catch { return `$${n}`; }
+}
+/* ------------------------------------------------ */
+
+function DayItem({ item, selected, onPress }) {
+  return (
+    <TouchableOpacity
+      onPress={() => onPress(item)}
+      style={[styles.dayCard, selected && styles.dayCardActive]}
+      activeOpacity={0.9}
+    >
+      <Text style={[styles.dayMonth, selected && styles.dayMonthActive]}>{item.dayName}</Text>
+      <Text style={[styles.dayNumber, selected && styles.dayNumberActive]}>
+        {String(item.dayNum).padStart(2, '0')}
+      </Text>
+      {item.isToday && !selected && <Text style={styles.hoyPill}>Hoy</Text>}
+    </TouchableOpacity>
+  );
+}
+
+export default function DisponibilidadComplejoScreen() {
+  const route = useRoute();
+  const navigation = useNavigation();
+  const { complejoId } = route.params || {};
+
+  const [complejo, setComplejo] = useState(null);
+  const [loadingComplejo, setLoadingComplejo] = useState(true);
+  const [err, setErr] = useState(null);
+
+  const [tipo, setTipo]   = useState(null);
+  const [fecha, setFecha] = useState(todayStr());
+  const [hora, setHora]   = useState('');
+  const [loading, setLoading] = useState(false);
+
+  const [horasOpciones, setHorasOpciones] = useState([]);
+  const [result, setResult] = useState(null);
+
+  const [daysCollapsed, setDaysCollapsed] = useState(false);
+  const diasMemo = useMemo(() => getNextDays(14), []);
+  const daysRef = useRef(null);
+
+  useEffect(() => {
+    navigation.setOptions({ title: 'Disponibilidad' });
+  }, [navigation]);
+
+  // Cargar el complejo
+  useEffect(() => {
+    let alive = true;
+    (async () => {
+      try {
+        setLoadingComplejo(true);
+        const ref = doc(db, 'complejos', String(complejoId));
+        const snap = await getDoc(ref);
+        if (!alive) return;
+        setComplejo(snap.exists() ? { id: snap.id, ...snap.data() } : null);
+      } catch (e) {
+        if (!alive) return;
+        setErr(e);
+      } finally {
+        if (!alive) return;
+        setLoadingComplejo(false);
+      }
+    })();
+    return () => { alive = false; };
+  }, [complejoId]);
+
+  // Horarios por tipo (sólo de este complejo)
+  useEffect(() => {
+    if (!tipo || !complejo) { setHorasOpciones([]); setHora(''); return; }
+    const hb = complejo?.horariosBase?.[String(tipo)];
+    const list = Array.isArray(hb) && hb.length
+      ? hb
+      : ['08:00','09:00','10:00','11:00','12:00','13:00','14:00','15:00','16:00','17:00','18:00','19:00','20:00','21:00','22:00','23:00'];
+    const ordered = uniqSorted(list);
+    setHorasOpciones(ordered);
+    if (hora && !ordered.includes(hora)) setHora('');
+  }, [tipo, complejo]);
+
+  const puedeBuscar = useMemo(() => !!tipo && !!fecha && !!hora && !!complejo?.id, [tipo, fecha, hora, complejo]);
+
+  // Calcular disponibilidad del único complejo
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      if (!puedeBuscar) { setResult(null); return; }
+      try {
+        setLoading(true);
+        const totalTipo = (complejo.canchas && typeof complejo.canchas[tipo] === 'number')
+          ? complejo.canchas[tipo]
+          : (Array.isArray(complejo.tipos) && complejo.tipos.includes(tipo) ? 1 : 0);
+
+        const count = await contarReservas({ complejoId: complejo.id, fecha, tipo, hora });
+        const disponibles = Math.max(Number(totalTipo || 0) - Number(count || 0), 0);
+
+        const priceNum = pickPriceForTipo(complejo, tipo);
+        const priceLabel = priceNum != null ? formatArs(priceNum) : '';
+
+        const row = {
+          id: complejo.id,
+          name: complejo.name || 'Sin nombre',
+          address: complejo.address || '—',
+          priceNum,
+          priceLabel,
+          disponibles,
+          totalTipo: Number(totalTipo || 0),
+        };
+        if (!cancelled) setResult(row);
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [puedeBuscar, complejo, tipo, fecha, hora]);
+
+  const monthLabel = MONTHS_ES[parseYmd(fecha).getMonth()];
+
+  const onSelectDay = (day) => {
+    if (day.key === fecha) setDaysCollapsed((p) => !p);
+    else { setFecha(day.key); setDaysCollapsed(true); }
+  };
+
+  if (loadingComplejo) {
+    return (
+      <View style={styles.center}>
+        <ActivityIndicator />
+        <Text style={{ marginTop: 8, color: '#666' }}>Cargando complejo…</Text>
+      </View>
+    );
+  }
+  if (err || !complejo) {
+    return (
+      <View style={styles.center}>
+        <Text style={{ fontWeight: '800' }}>No pudimos cargar el complejo</Text>
+        {!!err && <Text style={{ marginTop: 6, color: '#666' }}>{String(err?.message || err)}</Text>}
+      </View>
+    );
+  }
+
+  const Header = () => (
+    <View>
+      <Text style={styles.title}>{complejo.name || 'Complejo'}</Text>
+      {!!complejo.address && <Text style={{ color: '#666', marginBottom: 10 }}>{complejo.address}</Text>}
+
+      <Text style={styles.label}>Tipo de cancha</Text>
+      <View style={styles.row}>
+        {TIPO_OPCIONES.map((t) => {
+          const active = tipo === t;
+          return (
+            <TouchableOpacity
+              key={t}
+              onPress={() => setTipo((prev) => (prev === t ? null : t))}
+              style={[styles.chip, active && styles.chipActive]}
+            >
+              <Text style={[styles.chipText, active && styles.chipTextActive]}>{t}</Text>
+            </TouchableOpacity>
+          );
+        })}
+      </View>
+
+      <Text style={[styles.label, { marginTop: 6 }]}>{`Fecha — ${monthLabel}`}</Text>
+      <View style={styles.dayStripSlot}>
+        {daysCollapsed ? (
+          <TouchableOpacity
+            onPress={() => setDaysCollapsed(false)}
+            activeOpacity={0.9}
+            style={[styles.dayCard, styles.dayCardActive]}
+          >
+            <Text style={[styles.dayMonth, styles.dayMonthActive]}>
+              {DAYS_ES[parseYmd(fecha).getDay()]}
+            </Text>
+            <Text style={[styles.dayNumber, styles.dayNumberActive]}>
+              {String(parseYmd(fecha).getDate()).padStart(2, '0')}
+            </Text>
+          </TouchableOpacity>
+        ) : (
+          <FlatList
+            ref={daysRef}
+            horizontal
+            data={diasMemo}
+            keyExtractor={(it) => it.key}
+            renderItem={({ item }) => (
+              <DayItem item={item} selected={fecha === item.key} onPress={onSelectDay} />
+            )}
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={{ gap: 8, paddingVertical: 8 }}
+          />
+        )}
+      </View>
+
+      <Text style={[styles.label, { marginTop: 12 }]}>Hora</Text>
+      <View style={[styles.row, { flexWrap: 'wrap' }]}>
+        {horasOpciones.map((h) => {
+          const active = hora === h;
+          return (
+            <TouchableOpacity
+              key={h}
+              onPress={() => setHora((prev) => (prev === h ? '' : h))}
+              style={[styles.chip, active && styles.chipActive, { marginBottom: 8 }]}
+            >
+              <Text style={[styles.chipText, active && styles.chipTextActive]}>{h}</Text>
+            </TouchableOpacity>
+          );
+        })}
+        {horasOpciones.length === 0 && (
+          <Text style={{ color: '#666' }}>Elegí un tipo para ver los horarios.</Text>
+        )}
+      </View>
+
+      {loading && (
+        <View style={styles.centerMsg}>
+          <ActivityIndicator />
+          <Text style={{ marginTop: 6, color: '#666' }}>Buscando…</Text>
+        </View>
+      )}
+
+      {!(!!tipo && !!fecha && !!hora) && (
+        <View style={styles.centerMsg}>
+          <Text style={{ color: '#666', textAlign: 'center' }}>
+            Completá tipo, fecha y hora para ver disponibilidad.
+          </Text>
+        </View>
+      )}
+    </View>
+  );
+
+  const renderCard = () => {
+    if (!result || !tipo || !fecha || !hora) return null;
+    const disponible = result.disponibles > 0;
+    const priceLabel = result.priceLabel || '';
+    return (
+      <View style={styles.card}>
+        <View style={styles.rowTop}>
+          <Text style={styles.name} numberOfLines={1}>{result.name}</Text>
+          {!!priceLabel && <Text style={styles.price}>{priceLabel}</Text>}
+        </View>
+
+        <Text style={styles.addr} numberOfLines={1}>{result.address}</Text>
+        <View style={{ height: 8 }} />
+
+        <Text style={[styles.badge, disponible ? styles.badgeOk : styles.badgeNo]}>
+          {disponible
+            ? `Cancha de ${tipo} disponible a las ${hora} hs`
+            : `Sin disponibilidad de ${tipo} a las ${hora} hs`}
+        </Text>
+
+        {disponible && (
+          <TouchableOpacity
+            onPress={() => navigation.navigate('Checkout', {
+              complejoId: result.id,
+              name: result.name,
+              address: result.address,
+              fecha,
+              hora,
+              tipo,
+              price: priceLabel,
+              priceNum: result.priceNum ?? null,
+            })}
+            style={styles.reserveBtn}
+            activeOpacity={0.9}
+          >
+            <Text style={styles.reserveBtnText}>Reservar</Text>
+          </TouchableOpacity>
+        )}
+      </View>
+    );
+  };
+
+  return (
+    <FlatList
+      data={[1]}               // lista dummy: mostramos Header + una card
+      keyExtractor={() => 'one'}
+      renderItem={() => renderCard()}
+      ItemSeparatorComponent={() => <View style={{ height: 10 }} />}
+      ListHeaderComponent={<Header />}
+      contentContainerStyle={{ padding: 16, paddingBottom: 24 }}
+      showsVerticalScrollIndicator
+    />
+  );
+}
+
+const styles = StyleSheet.create({
+  title: { fontSize: 20, fontWeight: '800', marginBottom: 4 },
+  label: { fontWeight: '600', marginBottom: 8 },
+  row: { flexDirection: 'row', gap: 8, marginBottom: 12 },
+
+  chip: {
+    paddingHorizontal: 12, paddingVertical: 8,
+    borderRadius: 14, borderWidth: 1, borderColor: '#ddd', backgroundColor: '#fff',
+  },
+  chipActive: { backgroundColor: '#0a7', borderColor: '#0a7' },
+  chipText: { fontWeight: '700', color: '#333' },
+  chipTextActive: { color: '#fff' },
+
+  dayCard: {
+    width: 70, height: 80, borderRadius: 12, borderWidth: 1, borderColor: '#ddd',
+    backgroundColor: '#fff', justifyContent: 'center', alignItems: 'center',
+  },
+  dayCardActive: { backgroundColor: '#0a7', borderColor: '#0a7' },
+  dayMonth: { fontSize: 13, color: '#333', marginBottom: 4 },
+  dayMonthActive: { color: '#fff' },
+  dayNumber: { fontSize: 20, fontWeight: '800', color: '#333' },
+  dayNumberActive: { color: '#fff' },
+  hoyPill: { position: 'absolute', bottom: 4, fontSize: 10, color: '#0a7', fontWeight: '700' },
+
+  dayStripSlot: { minHeight: 96, justifyContent: 'center' },
+
+  centerMsg: { alignItems: 'center', justifyContent: 'center', marginTop: 10 },
+
+  card: {
+    backgroundColor: '#fff', borderRadius: 12, padding: 14, borderWidth: 1, borderColor: '#eee',
+  },
+  rowTop: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  name: { flex: 1, fontWeight: '800', marginBottom: 4 },
+  price: { fontWeight: '800', color: '#0a7' },
+  addr: { color: '#555' },
+
+  badge: { alignSelf: 'flex-start', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, fontWeight: '700' },
+  badgeOk: { backgroundColor: '#eefaf5', color: '#0a7' },
+  badgeNo: { backgroundColor: '#fde7e7', color: '#b00020' },
+
+  reserveBtn: {
+    marginTop: 10, backgroundColor: '#0a7', paddingVertical: 10, borderRadius: 10, alignItems: 'center',
+  },
+  reserveBtnText: { color: '#fff', fontWeight: '800' },
+
+  center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+});
