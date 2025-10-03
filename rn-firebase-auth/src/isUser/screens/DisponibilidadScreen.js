@@ -137,9 +137,9 @@ export default function DisponibilidadScreen() {
       ? coordsParam
       : null
   );
-  const [gpsTried, setGpsTried] = useState(false);   // evita loops
-  const [gpsBusy, setGpsBusy] = useState(false);     // deshabilita botón mientras pide
-  const [gpsMsg, setGpsMsg]   = useState('');        // feedback mínimo
+  const [gpsTried, setGpsTried] = useState(false);
+  const [gpsBusy, setGpsBusy] = useState(false);
+  const [gpsMsg, setGpsMsg]   = useState('');
 
   const [tipo, setTipo]   = useState(null);
   const [fecha, setFecha] = useState(todayStr());
@@ -256,7 +256,7 @@ export default function DisponibilidadScreen() {
 
   const puedeBuscar = useMemo(() => !!tipo && !!fecha && !!hora, [tipo, fecha, hora]);
 
-  // Buscar + ordenar (disponibles primero, luego cercanía si hay coords)
+  // Buscar + ordenar
   useEffect(() => {
     let cancelled = false;
     async function run() {
@@ -295,7 +295,7 @@ export default function DisponibilidadScreen() {
         const cmpDisponiblesFirst = (a, b) => {
           const aOk = a.disponibles > 0;
           const bOk = b.disponibles > 0;
-          if (aOk !== bOk) return aOk ? -1 : 1; // primero los que tienen lugar
+          if (aOk !== bOk) return aOk ? -1 : 1;
           return 0;
         };
 
@@ -303,9 +303,9 @@ export default function DisponibilidadScreen() {
         const sorted = hasFinite
           ? checks.sort((a, b) => {
               const first = cmpDisponiblesFirst(a, b);
-              if (first !== 0) return first;                // disponibilidad primero
-              if (a._distKm !== b._distKm) return a._distKm - b._distKm; // cercanía
-              return b.disponibles - a.disponibles;         // desempate
+              if (first !== 0) return first;
+              if (a._distKm !== b._distKm) return a._distKm - b._distKm;
+              return b.disponibles - a.disponibles;
             })
           : checks.sort((a, b) => {
               const first = cmpDisponiblesFirst(a, b);
@@ -334,8 +334,7 @@ export default function DisponibilidadScreen() {
   const Header = () => (
     <View>
       <Text style={styles.title}>Buscar disponibilidad</Text>
-
-      {/* Banner mínimo para activar ubicación (solo si no tenemos coords) */}
+      {/* Banner ubicación */}
       {!userCoords && (
         <View style={styles.gpsBanner}>
           <Text style={styles.gpsText}>
@@ -376,7 +375,6 @@ export default function DisponibilidadScreen() {
       </View>
 
       <Text style={[styles.label, { marginTop: 6 }]}>{`Fecha — ${monthLabel}`}</Text>
-
       <View style={styles.dayStripSlot}>
         {daysCollapsed ? (
           <TouchableOpacity
@@ -462,16 +460,13 @@ export default function DisponibilidadScreen() {
           <Text style={styles.name} numberOfLines={1}>{item.name}</Text>
           {!!priceLabel && <Text style={styles.price}>{priceLabel}</Text>}
         </View>
-
         <Text style={styles.addr} numberOfLines={1}>{item.address}</Text>
         <View style={{ height: 8 }} />
-
         <Text style={[styles.badge, disponible ? styles.badgeOk : styles.badgeNo]}>
           {disponible
             ? `Cancha de ${tipo} disponible a las ${hora} hs`
             : `Sin disponibilidad de ${tipo} a las ${hora} hs`}
         </Text>
-
         {disponible && (
           <TouchableOpacity
             onPress={() => navigation.navigate('Checkout', {
@@ -483,9 +478,6 @@ export default function DisponibilidadScreen() {
               tipo,
               price: priceLabel,
               priceNum: item.priceNum ?? null,
-
-              // ✅ agregado para el flujo MP → webhook (no cambia UI)
-              uid: auth.currentUser?.uid || null,
             })}
             style={styles.reserveBtn}
             activeOpacity={0.9}
@@ -555,7 +547,6 @@ const styles = StyleSheet.create({
   },
   reserveBtnText: { color: '#fff', fontWeight: '800' },
 
-  // Banner mínimo de geolocalización (solo si no hay coords)
   gpsBanner: {
     backgroundColor: '#F3FAF7',
     borderWidth: 1, borderColor: '#D7F0E3',
