@@ -1,74 +1,70 @@
-// src/user/screens/MyBookingsScreen.js
-import React, { useEffect, useMemo, useState } from 'react';
+// src/isUser/screens/MyBookingsScreen.js
+import React, { useEffect, useState } from 'react';
 import {
-  View, Text, StyleSheet, FlatList, TouchableOpacity, ActivityIndicator, Alert,
+  View,
+  Text,
+  StyleSheet,
+  FlatList,
+  TouchableOpacity,
+  ActivityIndicator,
+  Alert,
 } from 'react-native';
-import { useNavigation } from '@react-navigation/native';
+import {
+  collectionGroup,
+  onSnapshot,
+  query,
+  where,
+  orderBy,
+} from 'firebase/firestore';
+import { db } from '../../services/firebase';
 import { auth } from '../../services/firebase';
-import { listenMisReservas, cancelarReserva, ESTADOS_ACTIVOS } from '../../services/reservas';
+import { cancelarReserva, ESTADOS_ACTIVOS } from '../../services/reservas';
 
-const pad2 = (n) => String(n).padStart(2, '0');
-const normalizeHora = (h) => {
-  const m = String(h).match(/^(\d{1,2}):(\d{2})$/);
-  if (!m) return h;
-  return `${pad2(+m[1])}:${m[2]}`;
-};
-const todayISO = () => {
-  const d = new Date();
-  return `${d.getFullYear()}-${pad2(d.getMonth()+1)}-${pad2(d.getDate())}`;
-};
-const nowHHMM = () => {
-  const d = new Date();
-  return `${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
-};
+// Mis reservas: mostramos solo activas (pending/confirmada).
+// Al cancelar, pasan a 'cancelada' y desaparecen automáticamente del listado.
+const ACCENT = '#0a7';
 
 export default function MyBookingsScreen() {
-  const navigation = useNavigation();
   const [loading, setLoading] = useState(true);
-  const [arr, setArr] = useState([]);
-
-  useEffect(() => {
-    navigation.setOptions({ title: 'Mis reservas' });
-  }, [navigation]);
+  const [reservas, setReservas] = useState([]);
 
   useEffect(() => {
     const uid = auth.currentUser?.uid;
     if (!uid) return;
-    const off = listenMisReservas({
-      userId: uid,
-      onData: (rows) => { setArr(rows); setLoading(false); },
-      onError: () => setLoading(false),
-    });
-    return () => { try { off(); } catch {} };
+
+    // Collection Group sobre todas las subcolecciones 'reservas' bajo 'complejos/*'
+    // Filtramos por userId y por estados activos, ordenamos por fecha/hora
+    const qref = query(
+      collectionGroup(db, 'reservas'),
+      where('userId', '==', uid),
+      where('estado', 'in', ESTADOS_ACTIVOS),
+      orderBy('fecha', 'desc'),
+      orderBy('hora', 'asc')
+    );
+
+    const unsub = onSnapshot(
+      qref,
+      (snap) => {
+        // Mapear docs y derivar complexId desde la ruta:
+        // path típico: complejos/{complexId}/reservas/{reservaId}
+        const rows = snap.docs.map((d) => {
+          const path = d.ref.path.split('/'); // ["complejos", "{complexId}", "reservas", "{reservaId}"]
+          const complexId = path[1] || '';
+          return { id: d.id, complexId, ...d.data() };
+        });
+        setReservas(rows);
+        setLoading(false);
+      },
+      () => setLoading(false)
+    );
+
+    return unsub;
   }, []);
 
-  const { futuras, pasadas } = useMemo(() => {
-    const hoy = todayISO();
-    const hhmm = nowHHMM();
-    const sorted = [...arr].sort((a,b)=>{
-      const ak = `${a.fecha}|${normalizeHora(a.hora)}`;
-      const bk = `${b.fecha}|${normalizeHora(b.hora)}`;
-      return ak.localeCompare(bk);
-    });
-    const fu = [];
-    const pa = [];
-    for (const r of sorted) {
-      // “Futuras”: fecha > hoy, o fecha == hoy y hora > ahora. Solo activas.
-      const activa = ESTADOS_ACTIVOS.includes(r.estado);
-      if (r.fecha > hoy || (r.fecha === hoy && normalizeHora(r.hora) > hhmm)) {
-        if (activa) fu.push(r);
-      } else {
-        pa.push(r);
-      }
-    }
-    return { futuras: fu, pasadas: pa };
-  }, [arr]);
-
-  const askCancel = (it) => {
-    // OJO: según tu política, podrías permitir cancelar solo si falta X tiempo
+  const onCancel = (it) => {
     Alert.alert(
       'Cancelar reserva',
-      `¿Cancelar ${it.fecha} ${normalizeHora(it.hora)} (F${it.tipo})?`,
+      'Si cancelás tu reserva, el pago NO será reembolsado.\n\n¿Querés continuar?',
       [
         { text: 'No', style: 'cancel' },
         {
@@ -76,7 +72,9 @@ export default function MyBookingsScreen() {
           style: 'destructive',
           onPress: async () => {
             try {
-              await cancelarReserva({ complejoId: it.complejoId, reservaId: it.id });
+              // Usamos tu helper que marca 'cancelada' (y libera el cupo por quedar fuera de ESTADOS_ACTIVOS)
+              await cancelarReserva({ complejoId: it.complexId, reservaId: it.id });
+              // No hace falta remover a mano: el snapshot con 'in' ya no la traerá.
             } catch (e) {
               Alert.alert('Error', String(e?.message || e));
             }
@@ -86,122 +84,85 @@ export default function MyBookingsScreen() {
     );
   };
 
+  const renderItem = ({ item }) => {
+    const { fecha, hora, tipo } = item;
+    const nombre = item.fullName || item.nombre || item.displayName || 'Sin nombre';
+    const estado = (item.estado || '').toUpperCase();
+
+    return (
+      <View style={s.card}>
+        <Text style={s.title} numberOfLines={1}>
+          {item.name || 'Reserva'} {/* por si guardás name del complejo en el doc */}
+        </Text>
+
+        <Text style={s.detail}>
+          {fecha} {hora} — F{tipo}
+        </Text>
+        {!!nombre && <Text style={s.detail}>A nombre de: {nombre}</Text>}
+
+        <View style={[s.badge, s.badgeDefault]}>
+          <Text style={s.badgeTxt}>{estado}</Text>
+        </View>
+
+        <TouchableOpacity onPress={() => onCancel(item)} style={s.cancelBtn} activeOpacity={0.9}>
+          <Text style={s.cancelBtnText}>Cancelar</Text>
+        </TouchableOpacity>
+
+        <Text style={s.note}>
+          Al cancelar no hay reembolso del pago realizado.
+        </Text>
+      </View>
+    );
+  };
+
   if (loading) {
     return (
       <View style={s.center}>
         <ActivityIndicator />
-        <Text style={s.muted}>Cargando…</Text>
+        <Text style={{ color: '#666' }}>Cargando tus reservas…</Text>
       </View>
     );
   }
 
   return (
     <FlatList
-      ListHeaderComponent={
-        <View style={{ padding: 16, gap: 16 }}>
-          <Section title={`Próximas (${futuras.length})`} />
-          {futuras.length === 0 ? (
-            <Text style={[s.muted, { marginTop: -10 }]}>No tenés reservas próximas.</Text>
-          ) : null}
-        </View>
-      }
-      data={[...futuras, ...pasadas]}
+      data={reservas}
       keyExtractor={(it) => it.id}
-      renderItem={({ item, index }) => {
-        const isFut = futuras.find((x) => x.id === item.id);
-        return (
-          <View style={{ paddingHorizontal: 16 }}>
-            {/* Separador de secciones al entrar a pasadas */}
-            {index === futuras.length && pasadas.length > 0 ? (
-              <View style={{ marginTop: 12, marginBottom: 8 }}>
-                <Section title={`Historial (${pasadas.length})`} />
-              </View>
-            ) : null}
-
-            <Card
-              it={item}
-              canCancel={!!isFut && ESTADOS_ACTIVOS.includes(item.estado)}
-              onCancel={() => askCancel(item)}
-            />
-          </View>
-        );
-      }}
+      renderItem={renderItem}
+      contentContainerStyle={{ padding: 16 }}
       ItemSeparatorComponent={() => <View style={{ height: 10 }} />}
-      ListEmptyComponent={<Text style={[s.muted, { padding: 16 }]}>Sin reservas.</Text>}
-      contentContainerStyle={{ paddingBottom: 20 }}
+      ListEmptyComponent={
+        <Text style={{ textAlign: 'center', color: '#666', marginTop: 40 }}>
+          No tenés reservas activas por ahora.
+        </Text>
+      }
     />
   );
 }
 
-function Section({ title }) {
-  return (
-    <View style={s.row}>
-      <Text style={s.h2}>{title}</Text>
-    </View>
-  );
-}
-
-function Card({ it, canCancel, onCancel }) {
-  const [yyyy, mm, dd] = String(it.fecha || '').split('-');
-  const dm = `${dd}/${mm}`;
-  const hora = normalizeHora(it.hora);
-  const tipo = it.tipo;
-  const estado = (it.estado || '').toUpperCase();
-  const nombreComplejo = it.complejoName || it.complejoId || 'Complejo';
-
-  const name = it.fullName || it.nombre || it.displayName || '';
-  const phone = it.telefono || it.phone || '';
-  const email = it.email || '';
-
-  return (
-    <View style={s.card}>
-      <View style={{ width: 72, alignItems: 'center' }}>
-        <Text style={s.hora}>{hora}</Text>
-        <Text style={s.fechaSm}>{dm}</Text>
-      </View>
-
-      <View style={{ flex: 1, paddingRight: 8 }}>
-        <Text style={s.titleLine}>{nombreComplejo} — F{tipo}</Text>
-        {!!name && <Text style={s.muted}>{name}</Text>}
-        {!!phone && <Text style={s.muted}>{phone}</Text>}
-        {!!email && <Text style={s.muted}>{email}</Text>}
-      </View>
-
-      <View style={s.rightCol}>
-        <View style={[s.badge, s.badgeDefault]}>
-          <Text style={s.badgeTxt}>{estado}</Text>
-        </View>
-
-        {canCancel && (
-          <TouchableOpacity style={s.btnCancel} onPress={onCancel}>
-            <Text style={s.btnCancelTxt}>Cancelar</Text>
-          </TouchableOpacity>
-        )}
-      </View>
-    </View>
-  );
-}
-
 const s = StyleSheet.create({
-  row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  h2: { fontWeight: '800', fontSize: 18 },
-  muted: { color: '#666' },
-
-  center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 8 },
-
   card: {
-    flexDirection: 'row', alignItems: 'center', gap: 12,
-    backgroundColor: '#fff', borderRadius: 16, borderWidth: 1, borderColor: '#eee', padding: 12,
+    backgroundColor: '#fff',
+    borderRadius: 12,
+    padding: 14,
+    borderWidth: 1,
+    borderColor: '#eee',
   },
-  hora: { fontWeight: '900', color: '#111', fontSize: 16 },
-  fechaSm: { color: '#888', fontSize: 12, fontWeight: '800' },
-  titleLine: { color: '#111', fontSize: 14 },
-
-  rightCol: { alignItems: 'flex-end', gap: 8, width: 128 },
-  badge: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 999, alignSelf: 'flex-end' },
+  title: { fontSize: 16, fontWeight: '800', marginBottom: 6, color: '#111' },
+  detail: { color: '#555', marginBottom: 4 },
+  badge: { alignSelf: 'flex-start', paddingHorizontal: 10, paddingVertical: 6, borderRadius: 999, marginTop: 6 },
   badgeDefault: { backgroundColor: '#eef' },
   badgeTxt: { fontWeight: '900', color: '#111' },
-
-  btnCancel: { paddingHorizontal: 12, paddingVertical: 8, borderRadius: 10, borderWidth: 1, borderColor: '#f1c', backgroundColor: '#fee' },
-  btnCancelTxt: { color: '#b00', fontWeight: '800' },
+  cancelBtn: {
+    marginTop: 10,
+    borderWidth: 1,
+    borderColor: '#b00',
+    backgroundColor: '#fee',
+    borderRadius: 10,
+    paddingVertical: 10,
+    alignItems: 'center',
+  },
+  cancelBtnText: { color: '#b00', fontWeight: '800' },
+  note: { marginTop: 8, color: '#b00', fontSize: 12 },
+  center: { flex: 1, justifyContent: 'center', alignItems: 'center' },
 });
