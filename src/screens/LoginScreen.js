@@ -1,9 +1,9 @@
 // src/screens/LoginScreen.js
-import React, { useEffect, useState } from 'react';
-import { View, Text, TextInput, StyleSheet, Alert, TouchableOpacity, Linking } from 'react-native';
-import PrimaryButton from '../components/PrimaryButton';
-import { signIn, getAuthErrorMessage } from '../services/auth';
 import Ionicons from '@expo/vector-icons/Ionicons';
+import { useEffect, useState } from 'react';
+import { Alert, Image, Linking, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import PrimaryButton from '../components/PrimaryButton';
+import { getAuthErrorMessage, signIn } from '../services/auth';
 
 export default function LoginScreen({ navigation, route }) {
   const [email, setEmail]   = useState('');
@@ -39,6 +39,13 @@ export default function LoginScreen({ navigation, route }) {
 
   return (
     <View style={styles.container}>
+      {/* Logo de la app (no cambiamos layout, sólo lo añadimos arriba) */}
+      <Image
+        source={require('./logo.png')}
+        style={styles.logo}
+        resizeMode="contain"
+      />
+
       <Text style={styles.label}>Email</Text>
       <TextInput
         value={email}
@@ -104,6 +111,16 @@ export default function LoginScreen({ navigation, route }) {
 const ACCENT = '#287debeb';
 const styles = StyleSheet.create({
   container: { flex: 1, padding: 16, justifyContent: 'flex-start' },
+
+  // ⬇️ agregado: logo arriba, sin alterar el resto
+  logo: {
+    width: '80%',
+    height: 64,
+    alignSelf: 'center',
+    marginTop: 8,
+    marginBottom: 12,
+  },
+
   label: { fontWeight: '600', marginTop: 10, marginBottom: 6 },
   input: {
     backgroundColor: '#fff',
