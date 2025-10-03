@@ -111,22 +111,7 @@ export default function HamburgerMenu() {
           <MenuItem icon="calendar-outline" label="Mis reservas" onPress={onPressMisReservas} />
 
           {/* Pago de prueba directo */}
-          <TouchableOpacity
-            onPress={onPressPagoPrueba}
-            style={styles.item}
-            activeOpacity={0.8}
-            disabled={paying}
-          >
-            <Ionicons name="card-outline" size={20} color="#111" />
-            <Text style={styles.itemText}>
-              {paying ? 'Generando pago…' : 'Pago de prueba (MP)'}
-            </Text>
-            {paying ? (
-              <ActivityIndicator size="small" />
-            ) : (
-              <Ionicons name="chevron-forward" size={18} color="#999" />
-            )}
-          </TouchableOpacity>
+
 
           {isOwner && (
             <>
