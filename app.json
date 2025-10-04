@@ -13,7 +13,6 @@
       "infoPlist": {
         "NSLocationWhenInUseUsageDescription": "Necesitamos tu ubicación para mostrar complejos cercanos.",
         "UIBackgroundModes": [
-          "remote-notification",
           "remote-notification"
         ]
       },

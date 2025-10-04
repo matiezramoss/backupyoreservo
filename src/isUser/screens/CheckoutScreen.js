@@ -1,9 +1,10 @@
 // src/isUser/screens/CheckoutScreen.js
-import React, { useMemo, useState } from 'react';
-import { View, Text, StyleSheet, Alert, ActivityIndicator } from 'react-native';
 import * as WebBrowser from 'expo-web-browser';
-import { MP_BASE_URL } from '../../services/mp';
+import { useMemo, useState } from 'react';
+import { ActivityIndicator, Alert, StyleSheet, Text, View } from 'react-native';
 import { useAuth } from '../../context/AuthProvider';
+import { computeReminderDate, scheduleReservationReminder } from '../../services/localNotifications';
+import { MP_BASE_URL } from '../../services/mp';
 
 function formatFecha(fechaStr) {
   if (!fechaStr) return '';
@@ -30,7 +31,7 @@ async function createPreference(payload) {
   return res.json();
 }
 
-export default function CheckoutScreen({ route }) {
+export default function CheckoutScreen({ route, navigation }) {
   const { user } = useAuth();
   const { complejoId, name, address, fecha, hora, tipo, price, priceNum } = route.params || {};
   const priceLabel = toPrice(price);
@@ -59,21 +60,9 @@ export default function CheckoutScreen({ route }) {
   const openMP = async (payFullFlag) => {
     try {
       setBusy(true);
-
       const payload = payFullFlag
         ? { ...basePayload, payFull: true }
         : { ...basePayload, payFull: false, deposit_pct: señaPctDefault };
-
-      // 🔹 Agregamos METADATA sin tocar lo demás
-      payload.metadata = {
-        complejoId,
-        complejoName: name || '',
-        fecha,
-        hora,
-        tipo,
-        userId: user?.uid || null,
-        email: user?.email || '',
-      };
 
       console.log('[MP] abrir checkout — payFull =', payFullFlag);
       const pref = await createPreference(payload);
@@ -86,6 +75,19 @@ export default function CheckoutScreen({ route }) {
         dismissButtonStyle: 'done',
         presentationStyle: 'pageSheet',
       });
+
+      // 👉 Simulamos confirmación inmediata (realmente la confirma el webhook en backend)
+      // Acá lo llevamos a la pantalla de "Reserva confirmada"
+      const reserva = { complejoId, name, address, fecha, hora, tipo, price: fullPrice };
+      // Programamos recordatorio local
+      const when = computeReminderDate(fecha, hora, 120);
+      await scheduleReservationReminder({
+        title: '¡Tu reserva está confirmada!',
+        body: `Te esperamos el ${fecha} a las ${hora} hs en ${name}`,
+        when,
+      });
+      navigation.replace('ReservaConfirmada', { reserva });
+
     } catch (e) {
       Alert.alert('Pago', String(e?.message || e));
     } finally {
@@ -101,7 +103,6 @@ export default function CheckoutScreen({ route }) {
       </View>
 
       {!!address && <Text style={styles.addr}>{address}</Text>}
-
       <View style={{ height: 10 }} />
       <Text style={styles.line}>• Fecha: {formatFecha(fecha)}</Text>
       <Text style={styles.line}>• Hora: {hora} hs</Text>
@@ -133,7 +134,6 @@ export default function CheckoutScreen({ route }) {
           >
             Pagar reserva del {señaPctDefault}%
           </Text>
-
           <Text
             onPress={() => openMP(true)}
             style={[styles.payBtn, { backgroundColor: '#0a7', marginTop: 10 }]}
@@ -153,10 +153,8 @@ const styles = StyleSheet.create({
   price: { fontSize: 18, fontWeight: '800', color: '#0a7' },
   addr: { color: '#555', marginTop: 4, marginBottom: 8 },
   line: { marginBottom: 6, color: '#333' },
-
   seccion: { fontSize: 16, fontWeight: '800', marginBottom: 6, marginTop: 4 },
   subtle: { color: '#444' },
-
   payBtn: {
     marginTop: 20, backgroundColor: '#0a7', color: '#fff', textAlign: 'center',
     paddingVertical: 12, borderRadius: 10, fontWeight: '800',
