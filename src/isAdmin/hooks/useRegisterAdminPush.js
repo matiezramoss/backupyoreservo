@@ -1,17 +1,19 @@
 // src/isAdmin/hooks/useRegisterAdminPush.js
-import { useEffect } from 'react';
 import * as Notifications from 'expo-notifications';
+import { doc, getDoc, setDoc, updateDoc } from 'firebase/firestore';
+import { useEffect } from 'react';
 import { Platform } from 'react-native';
 import { auth, db } from '../../services/firebase';
-import { doc, updateDoc, setDoc, getDoc } from 'firebase/firestore';
 
 async function ensureAndroidChannel() {
-  if (Platform.OS === 'android') {
-    await Notifications.setNotificationChannelAsync('default', {
-      name: 'default',
-      importance: Notifications.AndroidImportance.DEFAULT,
-    });
-  }
+  if (Platform.OS !== 'android') return;
+  await Notifications.setNotificationChannelAsync('default', {
+    name: 'default',
+    importance: Notifications.AndroidImportance.MAX,
+    vibrationPattern: [0, 250, 250, 250],
+    lightColor: '#FF231F7C',
+    sound: true,
+  });
 }
 
 export default function useRegisterAdminPush() {
@@ -30,30 +32,28 @@ export default function useRegisterAdminPush() {
         }
         if (finalStatus !== 'granted') return;
 
-        // Obtener token Expo
-        const tokenResp = await Notifications.getExpoPushTokenAsync();
-        const expoPushToken = tokenResp?.data;
-        if (!expoPushToken) return;
+        // Necesita dev build / build real (no Expo Go)
+        const tokenResponse = await Notifications.getExpoPushTokenAsync();
+        const expoPushToken = tokenResponse.data;
 
-        const uid = auth.currentUser?.uid;
-        if (!uid) return;
+        const u = auth.currentUser;
+        if (!u || !expoPushToken) return;
 
-        // Guardar en users/{uid}.expoPushToken (merge)
-        const ref = doc(db, 'users', uid);
+        const ref = doc(db, 'users', u.uid);
         const snap = await getDoc(ref);
         if (!snap.exists()) {
-          await setDoc(ref, { expoPushToken }, { merge: true });
+          await setDoc(ref, { pushToken: expoPushToken, updatedAt: Date.now() }, { merge: true });
         } else {
-          await updateDoc(ref, { expoPushToken });
+          const prev = snap.data()?.pushToken;
+          if (prev !== expoPushToken) {
+            await updateDoc(ref, { pushToken: expoPushToken, updatedAt: Date.now() });
+          }
         }
-      } catch (e) {
-        // silencioso
-        console.warn('[push] register error', e?.message || e);
+      } catch {
+        // Silencio: no romper la UI
       }
     })();
 
-    return () => {
-      alive = false;
-    };
+    return () => { alive = false; };
   }, []);
 }

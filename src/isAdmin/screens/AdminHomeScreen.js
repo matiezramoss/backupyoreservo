@@ -1,19 +1,32 @@
 // src/isAdmin/screens/AdminHomeScreen.js
-import React, { useEffect, useMemo, useState } from 'react';
-import {
-  View, Text, StyleSheet, TouchableOpacity,
-  FlatList, ActivityIndicator, Alert, TouchableWithoutFeedback
-} from 'react-native';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import {
-  collection, onSnapshot, query, where, orderBy, doc, getDoc
+  collection,
+  doc, getDoc,
+  onSnapshot,
+  orderBy,
+  query, where
 } from 'firebase/firestore';
-import { db, auth } from '../../services/firebase';
+import { useEffect, useMemo, useState } from 'react';
 import {
-  dateToISO, listenCountHoy, listenCountFuturas, cancelarReserva, ESTADOS_ACTIVOS
+  ActivityIndicator, Alert,
+  FlatList,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  TouchableWithoutFeedback,
+  View
+} from 'react-native';
+import { auth, db } from '../../services/firebase';
+import {
+  cancelarReserva,
+  dateToISO,
+  ESTADOS_ACTIVOS,
+  listenCountFuturas,
+  listenCountHoy
 } from '../../services/reservas';
 
-// 👇 NUEVO: registrar token push si es admin
+// 👇 agregado (HOOK PUSH)
 import useRegisterAdminPush from '../hooks/useRegisterAdminPush';
 
 const ACCENT = '#2aa26d';
@@ -36,9 +49,6 @@ async function resolveComplexIdFromUser() {
 }
 
 export default function AdminHomeScreen() {
-  // 👇 REGISTRA expoPushToken del admin (no rompe nada)
-  useRegisterAdminPush();
-
   const navigation = useNavigation();
   const route = useRoute();
   const complexIdParam = route.params?.complexId || null;
@@ -59,6 +69,9 @@ export default function AdminHomeScreen() {
   const [countFuturas, setCountFuturas] = useState(0);
 
   useEffect(() => { navigation.setOptions({ title: 'Panel admin' }); }, [navigation]);
+
+  // 👇 agregado: registra/actualiza pushToken del admin (no rompe nada)
+  useRegisterAdminPush();
 
   // Resolver complexId si no vino por params
   useEffect(() => {
@@ -140,7 +153,7 @@ export default function AdminHomeScreen() {
     return () => { try { offA(); } catch {} try { offB(); } catch {} };
   }, [complexId]);
 
-  // ====== MEMOS ======
+  // ====== MEMOS (siempre antes de returns condicionales) ======
   const hoyOrdenadas = useMemo(
     () => [...reservasHoy].sort((a, b) =>
       String(normalizeHora(a.hora)).localeCompare(String(normalizeHora(b.hora)))
@@ -169,6 +182,7 @@ export default function AdminHomeScreen() {
           onPress: async () => {
             try { await cancelarReserva({ complejoId: complexId, reservaId: it.id }); }
             catch (e) { Alert.alert('Error', String(e?.message || e)); }
+            // No hace falta quitarla a mano: el snapshot filtra 'in' y desaparece sola.
           },
         },
       ]
@@ -227,7 +241,7 @@ export default function AdminHomeScreen() {
         />
       )}
 
-      {/* FAB: Crear */}
+      {/* FAB: Crear reserva */}
       <TouchableOpacity style={s.fab} onPress={goCrearReserva} activeOpacity={0.9}>
         <Text style={s.fabTxt}>+ Crear</Text>
       </TouchableOpacity>
@@ -312,6 +326,7 @@ const s = StyleSheet.create({
 
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 8 },
 
+  // Botón flotante "Crear"
   fab: {
     position: 'absolute',
     right: 16,
