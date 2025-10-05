@@ -8,16 +8,19 @@
     "scheme": "rnfirebaseauth",
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
+
     "ios": {
       "supportsTablet": true,
       "infoPlist": {
         "NSLocationWhenInUseUsageDescription": "Necesitamos tu ubicación para mostrar complejos cercanos.",
-        "UIBackgroundModes": [
-          "remote-notification"
-        ]
+        "UIBackgroundModes": ["remote-notification"]
       },
-      "bundleIdentifier": "com.matiasezramos.rnfirebaseauth"
+      "bundleIdentifier": "com.matiasezramos.rnfirebaseauth",
+      "config": {
+        "googleMapsApiKey": "AIzaSyAiJR0rXqtusREgBhPZgG_HgjyBrukmBiI"
+      }
     },
+
     "android": {
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
@@ -35,11 +38,18 @@
         "android.permission.POST_NOTIFICATIONS"
       ],
       "useNextNotificationsApi": true,
-      "package": "com.matiasezramos.rnfirebaseauth"
+      "package": "com.matiasezramos.rnfirebaseauth",
+      "config": {
+        "googleMaps": {
+          "apiKey": "AIzaSyAiJR0rXqtusREgBhPZgG_HgjyBrukmBiI"
+        }
+      }
     },
+
     "web": {
       "favicon": "./assets/images/favicon.png"
     },
+
     "plugins": [
       [
         "expo-splash-screen",
@@ -67,6 +77,7 @@
         }
       ]
     ],
+
     "extra": {
       "eas": {
         "projectId": "4637a884-61e0-4cf7-b4ab-1f2223fd63a8"
