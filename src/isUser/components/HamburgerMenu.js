@@ -1,18 +1,18 @@
 // src/isUser/components/HamburgerMenu.js
-import React, { useMemo, useState } from 'react';
+import Ionicons from '@expo/vector-icons/Ionicons';
+import { useNavigation } from '@react-navigation/native';
+import { useMemo, useState } from 'react';
 import {
+  Alert,
   Modal,
-  View,
+  Platform,
+  StatusBar,
+  StyleSheet,
   Text,
   TouchableOpacity,
   TouchableWithoutFeedback,
-  StyleSheet,
-  Platform,
-  Alert,
-  ActivityIndicator,
+  View
 } from 'react-native';
-import Ionicons from '@expo/vector-icons/Ionicons';
-import { useNavigation } from '@react-navigation/native';
 import { useAuth } from '../../context/AuthProvider';
 import { signOut } from '../../services/auth';
 import { pagarPrueba } from '../../services/mpService';
@@ -61,9 +61,7 @@ export default function HamburgerMenu() {
       }
       nav = nav.getParent?.();
     }
-    console.warn(
-      '[HamburgerMenu] No se encontró ninguna screen de Owner (OwnerPanel/OwnerStudio) en los navegadores montados.'
-    );
+    console.warn('[HamburgerMenu] No se encontró ninguna screen de Owner (OwnerPanel/OwnerStudio) en los navegadores montados.');
   };
 
   const onPressLogout = async () => {
@@ -71,7 +69,6 @@ export default function HamburgerMenu() {
     await signOut();
   };
 
-  // 👇 Acción directa: crear preferencia y abrir checkout (sandbox o prod según flag env)
   const onPressPagoPrueba = async () => {
     try {
       setPaying(true);
@@ -84,6 +81,12 @@ export default function HamburgerMenu() {
     }
   };
 
+  const topInset = Platform.select({
+    ios: 60,
+    android: (StatusBar.currentHeight || 0) + 12,
+    default: 56,
+  });
+
   return (
     <>
       <TouchableOpacity onPress={() => setOpen(true)} style={{ paddingHorizontal: 12 }}>
@@ -95,7 +98,7 @@ export default function HamburgerMenu() {
           <View style={styles.backdrop} />
         </TouchableWithoutFeedback>
 
-        <View style={styles.panel}>
+        <View style={[styles.panel, { top: topInset }]}>
           <View style={styles.userBox}>
             <Ionicons name="person-circle-outline" size={40} />
             <View style={{ marginLeft: 10, flex: 1 }}>
@@ -110,8 +113,8 @@ export default function HamburgerMenu() {
           <MenuItem icon="trophy-outline" label="Torneos" onPress={onPressTorneos} />
           <MenuItem icon="calendar-outline" label="Mis reservas" onPress={onPressMisReservas} />
 
-          {/* Pago de prueba directo */}
-
+          {/* Pago de prueba directo (oculto por ahora, lo dejamos comentado si no lo usás) */}
+          {/* <MenuItem icon="card-outline" label="Pago de prueba" onPress={onPressPagoPrueba} /> */}
 
           {isOwner && (
             <>
@@ -147,7 +150,6 @@ const styles = StyleSheet.create({
   },
   panel: {
     position: 'absolute',
-    top: Platform.select({ ios: 60, android: 56 }),
     right: 10,
     bottom: 14,
     width: 260,

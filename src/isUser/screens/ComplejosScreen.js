@@ -1,20 +1,21 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import {
-  View,
-  Text,
-  FlatList,
-  ActivityIndicator,
-  TouchableOpacity,
-  TextInput,
-  StyleSheet,
-} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
+import { useEffect, useMemo, useState } from 'react';
+import {
+  ActivityIndicator,
+  FlatList,
+  Platform,
+  SafeAreaView,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
+} from 'react-native';
 import { subscribeComplejos } from '../../services/complejos';
 import ComplexCard from '../components/ComplexCard';
 
 function normalize(s) {
   if (typeof s !== 'string') return '';
-  // trim + colapsa espacios múltiples + lowercase
   return s.trim().replace(/\s+/g, ' ').toLowerCase();
 }
 
@@ -42,8 +43,7 @@ export default function ComplejosScreen({ navigation, route }) {
     return unsub;
   }, []);
 
-  // Header: SIN lupa cuando está cerrado; con "X" cuando está abierto.
-  // El título muestra el TextInput cuando está abierto (mismo comportamiento del snippet que pasaste).
+  // Header
   useEffect(() => {
     navigation.setOptions({
       headerLeft: () =>
@@ -65,7 +65,7 @@ export default function ComplejosScreen({ navigation, route }) {
             value={query}
             onChangeText={setQuery}
             returnKeyType="search"
-            style={[styles.searchInput, { marginBottom: 0 }]}
+            style={styles.searchInput}
             clearButtonMode="while-editing"
           />
         ) : (
@@ -75,76 +75,88 @@ export default function ComplejosScreen({ navigation, route }) {
   }, [navigation, searchOpen, query]);
 
   // Permitir que el MENÚ abra el buscador:
-  // acepta openSearch true / number / string para re-disparar múltiples veces
   useEffect(() => {
     const token = route?.params?.openSearch;
     if (token !== undefined && token !== null) {
-      // limpiamos el flag para que no quede persistente
       navigation.setParams({ openSearch: undefined });
       setQuery('');
       setSearchOpen(true);
     }
   }, [route?.params?.openSearch, navigation]);
 
-  // Al cerrar el buscador, limpiar el filtro para ver todos los complejos
+  // Al cerrar el buscador, limpiar filtro
   useEffect(() => {
     if (!searchOpen && query) setQuery('');
   }, [searchOpen]);
 
-  // Filtrado por nombre (normalizado)
+  // Filtrado
   const filtered = useMemo(() => {
     const q = normalize(query);
     if (!q) return items;
     return items.filter((it) => normalize(it?.name).includes(q));
   }, [items, query]);
 
-  if (loading) {
-    return (
-      <View style={styles.center}>
-        <ActivityIndicator />
-        <Text style={{ marginTop: 8 }}>Cargando…</Text>
-      </View>
-    );
-  }
+  const Body = () => {
+    if (loading) {
+      return (
+        <View style={styles.center}>
+          <ActivityIndicator />
+          <Text style={{ marginTop: 8 }}>Cargando…</Text>
+        </View>
+      );
+    }
 
-  if (err) {
-    return (
-      <View style={styles.center}>
-        <Text style={{ fontWeight: '700' }}>Ups, algo falló</Text>
-        <Text style={{ marginTop: 6, color: '#666' }}>
-          {err?.message || 'Error desconocido'}
-        </Text>
-      </View>
-    );
-  }
+    if (err) {
+      return (
+        <View style={styles.center}>
+          <Text style={{ fontWeight: '700' }}>Ups, algo falló</Text>
+          <Text style={{ marginTop: 6, color: '#666' }}>
+            {err?.message || 'Error desconocido'}
+          </Text>
+        </View>
+      );
+    }
 
-  if (!filtered.length) {
+    if (!filtered.length) {
+      return (
+        <View style={styles.center}>
+          <Text style={{ fontWeight: '700' }}>Sin resultados</Text>
+          <Text style={{ marginTop: 6, color: '#666' }}>
+            {query ? 'No hay complejos con ese nombre.' : 'Todavía no hay complejos cargados.'}
+          </Text>
+        </View>
+      );
+    }
+
     return (
-      <View style={styles.center}>
-        <Text style={{ fontWeight: '700' }}>Sin resultados</Text>
-        <Text style={{ marginTop: 6, color: '#666' }}>
-          {query ? 'No hay complejos con ese nombre.' : 'Todavía no hay complejos cargados.'}
-        </Text>
-      </View>
+      <FlatList
+        data={filtered}
+        keyExtractor={(item) => item.id}
+        contentContainerStyle={{ paddingVertical: 8, paddingBottom: 8 }}
+        renderItem={({ item }) => <ComplexCard item={item} />}
+      />
     );
-  }
+  };
 
   return (
-    <FlatList
-      data={filtered}
-      keyExtractor={(item) => item.id}
-      contentContainerStyle={{ paddingVertical: 8 }}
-      renderItem={({ item }) => <ComplexCard item={item} />}
-    />
+    <SafeAreaView style={styles.safe}>
+      <Body />
+    </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
+  safe: {
+    flex: 1,
+    backgroundColor: '#fff',
+    // despega un poquito en Android para que el buscador no quede tan arriba
+    paddingTop: Platform.OS === 'android' ? 2 : 0,
+  },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   headerTitle: { fontSize: 17, fontWeight: '600' },
   searchInput: {
-    width: 220,
-    height: 34,
+    width: Platform.select({ ios: 240, android: 260 }),
+    height: 36,
     paddingHorizontal: 12,
     borderRadius: 8,
     borderWidth: 1,

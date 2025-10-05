@@ -1,6 +1,6 @@
 // src/screens/ResetPasswordScreen.js
-import React, { useState } from 'react';
-import { View, Text, TextInput, StyleSheet, Alert } from 'react-native';
+import { useState } from 'react';
+import { Alert, StyleSheet, Text, TextInput, View } from 'react-native';
 import PrimaryButton from '../components/PrimaryButton';
 import { resetPassword } from '../services/auth';
 

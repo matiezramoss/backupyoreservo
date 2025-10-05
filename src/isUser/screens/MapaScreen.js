@@ -3,24 +3,29 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import * as Location from 'expo-location';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Image, Linking, Platform, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import MapView, { Marker } from 'react-native-maps';
+import MapView, { Marker, PROVIDER_GOOGLE } from 'react-native-maps';
 import { subscribeComplejos } from '../../services/complejos';
 
 const DEFAULT_DELTA = { latitudeDelta: 0.03, longitudeDelta: 0.03 };
 
+// 🔧 Normaliza cualquier forma de coordenadas (GeoPoint u objeto)
 function getLatLng(c) {
-  // GeoPoint de Firestore
-  const g = c?.direccionGeo;
-  if (g && typeof g._lat === 'number' && typeof g._long === 'number') {
-    return { latitude: g._lat, longitude: g._long };
+  // 1) GeoPoint típico en 'direccionGeo'
+  const g1 = c?.direccionGeo;
+  if (g1 && typeof g1.latitude === 'number' && typeof g1.longitude === 'number') {
+    return { latitude: g1.latitude, longitude: g1.longitude };
   }
-  // Objeto ya normalizado
-  const d = c?.direccion;
-  if (d && typeof d.latitude === 'number' && typeof d.longitude === 'number') {
-    return { latitude: d.latitude, longitude: d.longitude };
+  // 2) GeoPoint u objeto con latitude/longitude en 'direccion'
+  const g2 = c?.direccion;
+  if (g2 && typeof g2.latitude === 'number' && typeof g2.longitude === 'number') {
+    return { latitude: g2.latitude, longitude: g2.longitude };
   }
-  if (d && typeof d.lat === 'number' && typeof d.lng === 'number') {
-    return { latitude: d.lat, longitude: d.lng };
+  // 3) Objetos con lat/lng en distintos campos
+  const d = c?.direccion || c?.coords || c?.coordenadas || c?.location;
+  const lat = Number(d?.lat ?? d?.latitude);
+  const lng = Number(d?.lng ?? d?.longitude);
+  if (Number.isFinite(lat) && Number.isFinite(lng)) {
+    return { latitude: lat, longitude: lng };
   }
   return null;
 }
@@ -102,7 +107,7 @@ export default function MapaScreen() {
     if (selected) setSelected(null);
   };
 
-  // 👉 AGREGADO: botón para geolocalizar y centrar en mi ubicación
+  // Botón para geolocalizar y centrar en mi ubicación
   const onPressLocate = async () => {
     try {
       let { status } = await Location.getForegroundPermissionsAsync();
@@ -120,7 +125,6 @@ export default function MapaScreen() {
       // silencioso: no rompe el flujo
     }
   };
-  // ← FIN DEL AGREGADO
 
   return (
     <View style={{ flex: 1 }}>
@@ -131,15 +135,23 @@ export default function MapaScreen() {
           initialRegion={region}
           onPress={onMapPress}
           showsUserLocation={!!userLoc}
-          showsMyLocationButton={false}   // 👈 OCULTA el botón nativo en Android
           toolbarEnabled={false}
           loadingEnabled
+          // 👇 fuerza Google Maps nativo en Android
+          provider={Platform.OS === 'android' ? PROVIDER_GOOGLE : undefined}
+          // 👇 evita “lite mode” y caches que a veces desplazan marcadores al alejar
+          cacheEnabled={Platform.OS === 'android' ? false : undefined}
+          liteMode={Platform.OS === 'android' ? false : undefined}
         >
           {markers.map((c) => (
             <Marker
               key={c.id}
               coordinate={c.ll}
               onPress={() => onMarkerPress(c)}
+              // 👇 ancla exacto al centro del círculo custom
+              anchor={{ x: 0.5, y: 0.5 }}
+              centerOffset={{ x: 0, y: 0 }}
+              tracksViewChanges={false}
             >
               <View style={styles.pin}>
                 <Ionicons name="football-outline" size={16} color="#fff" />
@@ -190,11 +202,10 @@ export default function MapaScreen() {
         </View>
       )}
 
-      {/* 👉 AGREGADO: FAB de geolocalización */}
+      {/* FAB de geolocalización */}
       <TouchableOpacity style={styles.fab} activeOpacity={0.85} onPress={onPressLocate}>
         <Ionicons name="locate" size={20} color="#333" />
       </TouchableOpacity>
-      {/* ← FIN DEL AGREGADO */}
     </View>
   );
 }
@@ -257,8 +268,6 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     backgroundColor: '#f3f3f3',
   },
-
-  // 👉 AGREGADO: estilo FAB de geolocalización
   fab: {
     position: 'absolute',
     right: 16,

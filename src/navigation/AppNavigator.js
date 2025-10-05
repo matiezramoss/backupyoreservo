@@ -1,13 +1,12 @@
 // src/navigation/AppNavigator.js
-import React from 'react';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { useAuth } from '../context/AuthProvider';
 
 // Auth / público
+import HomeScreen from '../screens/HomeScreen';
 import LoginScreen from '../screens/LoginScreen';
 import RegisterScreen from '../screens/RegisterScreen';
 import ResetPasswordScreen from '../screens/ResetPasswordScreen';
-import HomeScreen from '../screens/HomeScreen';
 
 // App (isAdmin / isUser)
 import AdminNavigator from '../isAdmin/AdminNavigator';
@@ -28,13 +27,13 @@ export default function AppNavigator() {
         <Root.Screen
           name="Login"
           component={LoginScreen}
-          options={{ headerTitle: 'Login' }}
+          options={{ headerTitle: '' }}
         />
         <Root.Screen
           name="Register"
           component={RegisterScreen}
           options={{
-            headerTitle: 'Register',
+            headerTitle: 'Registrate',
             headerBackVisible: false,
             headerLeft: () => null,
             gestureEnabled: false,
