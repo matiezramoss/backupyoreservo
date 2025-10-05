@@ -1,9 +1,9 @@
 // src/isUser/screens/MapaScreen.js
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, Platform, Linking, Image } from 'react-native';
-import MapView, { Marker } from 'react-native-maps';
-import * as Location from 'expo-location';
 import Ionicons from '@expo/vector-icons/Ionicons';
+import * as Location from 'expo-location';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Image, Linking, Platform, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import MapView, { Marker } from 'react-native-maps';
 import { subscribeComplejos } from '../../services/complejos';
 
 const DEFAULT_DELTA = { latitudeDelta: 0.03, longitudeDelta: 0.03 };
@@ -131,6 +131,7 @@ export default function MapaScreen() {
           initialRegion={region}
           onPress={onMapPress}
           showsUserLocation={!!userLoc}
+          showsMyLocationButton={false}   // 👈 OCULTA el botón nativo en Android
           toolbarEnabled={false}
           loadingEnabled
         >

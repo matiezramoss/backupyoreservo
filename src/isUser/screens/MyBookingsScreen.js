@@ -1,23 +1,24 @@
 // src/isUser/screens/MyBookingsScreen.js
-import React, { useEffect, useState } from 'react';
-import {
-  View,
-  Text,
-  StyleSheet,
-  FlatList,
-  TouchableOpacity,
-  ActivityIndicator,
-  Alert,
-} from 'react-native';
 import {
   collectionGroup,
   onSnapshot,
+  orderBy,
   query,
   where,
-  orderBy,
 } from 'firebase/firestore';
-import { db } from '../../services/firebase';
-import { auth } from '../../services/firebase';
+import { useEffect, useState } from 'react';
+import {
+  ActivityIndicator,
+  Alert,
+  FlatList,
+  Linking,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+} from 'react-native';
+import { auth, db } from '../../services/firebase';
+import { MP_BASE_URL } from '../../services/mp';
 import { cancelarReserva, ESTADOS_ACTIVOS } from '../../services/reservas';
 
 // Mis reservas: mostramos solo activas (pending/confirmada).
@@ -84,10 +85,39 @@ export default function MyBookingsScreen() {
     );
   };
 
+  const openPdf = async (it) => {
+    try {
+      // Mostramos PDF solo si confirmada y tenemos algún identificador
+      const paymentId = it.paymentId || it.payment_id || null;
+      const externalRef = it.external_reference || it.externalRef || null;
+
+      let url = null;
+      if (paymentId) {
+        url = `${MP_BASE_URL}/mp/receipt/pdf?payment_id=${encodeURIComponent(paymentId)}`;
+      } else if (externalRef) {
+        url = `${MP_BASE_URL}/mp/receipt/pdf?external_reference=${encodeURIComponent(externalRef)}`;
+      }
+
+      if (!url) {
+        Alert.alert('Comprobante', 'No encontramos datos del pago para generar el comprobante.');
+        return;
+      }
+      await Linking.openURL(url);
+    } catch (e) {
+      Alert.alert('Comprobante', String(e?.message || e));
+    }
+  };
+
   const renderItem = ({ item }) => {
     const { fecha, hora, tipo } = item;
     const nombre = item.fullName || item.nombre || item.displayName || 'Sin nombre';
     const estado = (item.estado || '').toUpperCase();
+
+    const isConfirmed =
+      String(item.estado || '').toLowerCase() === 'confirmada' ||
+      item.approved === true;
+
+    const hasPaymentKey = !!(item.paymentId || item.payment_id || item.external_reference || item.externalRef);
 
     return (
       <View style={s.card}>
@@ -103,6 +133,13 @@ export default function MyBookingsScreen() {
         <View style={[s.badge, s.badgeDefault]}>
           <Text style={s.badgeTxt}>{estado}</Text>
         </View>
+
+        {/* Botón PDF solo si está confirmada y hay identificadores de pago */}
+        {isConfirmed && hasPaymentKey && (
+          <TouchableOpacity onPress={() => openPdf(item)} style={s.pdfBtn} activeOpacity={0.9}>
+            <Text style={s.pdfBtnText}>🧾 Ver comprobante (PDF)</Text>
+          </TouchableOpacity>
+        )}
 
         <TouchableOpacity onPress={() => onCancel(item)} style={s.cancelBtn} activeOpacity={0.9}>
           <Text style={s.cancelBtnText}>Cancelar</Text>
@@ -153,6 +190,18 @@ const s = StyleSheet.create({
   badge: { alignSelf: 'flex-start', paddingHorizontal: 10, paddingVertical: 6, borderRadius: 999, marginTop: 6 },
   badgeDefault: { backgroundColor: '#eef' },
   badgeTxt: { fontWeight: '900', color: '#111' },
+
+  pdfBtn: {
+    marginTop: 10,
+    borderWidth: 1,
+    borderColor: ACCENT,
+    backgroundColor: '#eefaf5',
+    borderRadius: 10,
+    paddingVertical: 10,
+    alignItems: 'center',
+  },
+  pdfBtnText: { color: ACCENT, fontWeight: '800' },
+
   cancelBtn: {
     marginTop: 10,
     borderWidth: 1,
@@ -163,6 +212,7 @@ const s = StyleSheet.create({
     alignItems: 'center',
   },
   cancelBtnText: { color: '#b00', fontWeight: '800' },
+
   note: { marginTop: 8, color: '#b00', fontSize: 12 },
   center: { flex: 1, justifyContent: 'center', alignItems: 'center' },
 });

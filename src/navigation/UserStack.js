@@ -18,8 +18,8 @@ import OwnerStudioScreen from '../isOwner/OwnerStudioScreen';
 // 👇 NUEVA: Disponibilidad para un solo complejo
 import DisponibilidadComplejoScreen from '../isUser/screens/DisponibilidadComplejoScreen';
 
-// 👇 NUEVA: Confirmación + recordatorio + PDF
-import ReservaConfirmadaScreen from '../isUser/screens/ReservaConfirmadaScreen';
+// 👇 NUEVA: Detalle de reserva con PDF y recordatorio
+import BookingDetailScreen from '../isUser/screens/BookingDetailScreen';
 
 const Stack = createNativeStackNavigator();
 
@@ -37,16 +37,6 @@ export default function UserStack() {
         component={CheckoutScreen}
         options={{
           title: 'Confirmar reserva',
-          headerTitleAlign: 'center',
-        }}
-      />
-
-      {/* ✅ Nueva ruta para la confirmación de reserva */}
-      <Stack.Screen
-        name="ReservaConfirmada"
-        component={ReservaConfirmadaScreen}
-        options={{
-          title: 'Reserva confirmada',
           headerTitleAlign: 'center',
         }}
       />
@@ -96,6 +86,14 @@ export default function UserStack() {
         name="DisponibilidadComplejo"
         component={DisponibilidadComplejoScreen}
         options={{ title: 'Disponibilidad' }}
+      />
+      {/* ============================================================ */}
+
+      {/* ========= NUEVA: Detalle de reserva (PDF + recordatorio) ==== */}
+      <Stack.Screen
+        name="BookingDetail"
+        component={BookingDetailScreen}
+        options={{ title: 'Reserva' }}
       />
       {/* ============================================================ */}
     </Stack.Navigator>
