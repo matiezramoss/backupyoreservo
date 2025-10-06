@@ -5,6 +5,7 @@ import { Alert, Image, Linking, StyleSheet, Text, TextInput, TouchableOpacity, V
 import PrimaryButton from '../components/PrimaryButton';
 import { getAuthErrorMessage, signIn } from '../services/auth';
 
+
 export default function LoginScreen({ navigation, route }) {
   const [email, setEmail]   = useState('');
   const [pass, setPass]     = useState('');
@@ -147,8 +148,10 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: '#eee',
     alignItems: 'center',
+    marginBottom: 20,
   },
-  contactTitle: { fontSize: 14, fontWeight: '700', color: '#979595ff', marginBottom: 2 },
-  contactRow: { flexDirection: 'row', alignItems: 'center', gap: 1, marginBottom: 10 },
-  contactMail: { color: ACCENT, fontWeight: '700' },
+  contactTitle: { fontSize: 14, fontWeight: '700', color: '#979595ff', marginBottom: 0 },
+  contactRow: { flexDirection: 'row', alignItems: 'center', gap: 1, marginBottom: 20 },
+  contactMail: { color: ACCENT, fontWeight: '700', marginLeft: 4, marginBottom: 2
+   },
 });

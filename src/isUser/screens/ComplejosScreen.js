@@ -51,7 +51,7 @@ export default function ComplejosScreen({ navigation, route }) {
         searchOpen ? (
           <TouchableOpacity
             onPress={() => setSearchOpen(false)}
-            style={{ paddingHorizontal: 12 }}
+            style={{ paddingHorizontal: 12, }}
             accessibilityRole="button"
             accessibilityLabel="Cerrar búsqueda"
           >
@@ -68,6 +68,7 @@ export default function ComplejosScreen({ navigation, route }) {
             returnKeyType="search"
             style={styles.searchInput}
             clearButtonMode="while-editing"
+            
           />
         ) : (
           <Text style={styles.headerTitle}>Complejos</Text>
@@ -150,13 +151,13 @@ const styles = StyleSheet.create({
   safe: {
     flex: 1,
     backgroundColor: '#fff',
-    paddingTop: Platform.OS === 'android' ? 0 : 0,
+    paddingTop: Platform.OS === 'android' ? -100 : -100,
   },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   headerTitle: { fontSize: 17, fontWeight: '600' },
   searchInput: {
     width: Platform.select({ ios: 240, android: 260 }),
-    height: 36,
+    height: 40,
     paddingHorizontal: 12,
     borderRadius: 8,
     borderWidth: 1,
