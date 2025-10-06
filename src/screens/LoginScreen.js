@@ -123,10 +123,10 @@ const styles = StyleSheet.create({
 
   // Logo arriba
   logo: {
-    width: '78%',
+    width: '88%',
     height: 64,
     alignSelf: 'center',
-    marginTop: 8,
+    marginTop: 20,
     marginBottom: 12,
   },
 
