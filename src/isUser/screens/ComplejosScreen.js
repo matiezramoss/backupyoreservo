@@ -1,16 +1,17 @@
+// src/isUser/screens/ComplejosScreen.js
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
   Platform,
-  SafeAreaView,
   StyleSheet,
   Text,
   TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { subscribeComplejos } from '../../services/complejos';
 import ComplexCard from '../components/ComplexCard';
 
@@ -74,7 +75,7 @@ export default function ComplejosScreen({ navigation, route }) {
     });
   }, [navigation, searchOpen, query]);
 
-  // Permitir que el MENÚ abra el buscador:
+  // Abrir buscador desde menú
   useEffect(() => {
     const token = route?.params?.openSearch;
     if (token !== undefined && token !== null) {
@@ -139,7 +140,7 @@ export default function ComplejosScreen({ navigation, route }) {
   };
 
   return (
-    <SafeAreaView style={styles.safe}>
+    <SafeAreaView style={styles.safe} edges={['top', 'left', 'right']}>
       <Body />
     </SafeAreaView>
   );
@@ -149,8 +150,7 @@ const styles = StyleSheet.create({
   safe: {
     flex: 1,
     backgroundColor: '#fff',
-    // despega un poquito en Android para que el buscador no quede tan arriba
-    paddingTop: Platform.OS === 'android' ? 2 : 0,
+    paddingTop: Platform.OS === 'android' ? 0 : 0,
   },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   headerTitle: { fontSize: 17, fontWeight: '600' },

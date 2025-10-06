@@ -1,10 +1,9 @@
-import React from 'react';
-import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { Ionicons } from '@expo/vector-icons';
+import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import LogoutButton from '../components/LogoutButton';
 import ComplejosScreen from './screens/ComplejosScreen';
-import MapaScreen from './screens/MapaScreen';
 import DisponibilidadScreen from './screens/DisponibilidadScreen';
+import MapaScreen from './screens/MapaScreen';
 
 const Tab = createBottomTabNavigator();
 

@@ -1,4 +1,3 @@
-// src/isUser/screens/MapaScreen.js
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as Location from 'expo-location';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -8,19 +7,16 @@ import { subscribeComplejos } from '../../services/complejos';
 
 const DEFAULT_DELTA = { latitudeDelta: 0.03, longitudeDelta: 0.03 };
 
-// 🔧 Normaliza cualquier forma de coordenadas (GeoPoint u objeto)
+// Normaliza coordenadas (GeoPoint u objeto)
 function getLatLng(c) {
-  // 1) GeoPoint típico en 'direccionGeo'
   const g1 = c?.direccionGeo;
   if (g1 && typeof g1.latitude === 'number' && typeof g1.longitude === 'number') {
     return { latitude: g1.latitude, longitude: g1.longitude };
   }
-  // 2) GeoPoint u objeto con latitude/longitude en 'direccion'
   const g2 = c?.direccion;
   if (g2 && typeof g2.latitude === 'number' && typeof g2.longitude === 'number') {
     return { latitude: g2.latitude, longitude: g2.longitude };
   }
-  // 3) Objetos con lat/lng en distintos campos
   const d = c?.direccion || c?.coords || c?.coordenadas || c?.location;
   const lat = Number(d?.lat ?? d?.latitude);
   const lng = Number(d?.lng ?? d?.longitude);
@@ -46,7 +42,7 @@ export default function MapaScreen() {
     return unsub;
   }, []);
 
-  // Pedir ubicación del usuario (solo para centrar)
+  // Ubicación del usuario (centrar)
   useEffect(() => {
     (async () => {
       try {
@@ -54,25 +50,24 @@ export default function MapaScreen() {
         if (status !== 'granted') return;
         const { coords } = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
         setUserLoc({ latitude: coords.latitude, longitude: coords.longitude });
-      } catch (e) {}
+      } catch {}
     })();
   }, []);
 
   // Región inicial
   useEffect(() => {
-    if (region) return; // ya seteado
+    if (region) return;
     const first = items.find((c) => getLatLng(c));
     if (userLoc) {
       setRegion({ ...userLoc, ...DEFAULT_DELTA });
     } else if (first) {
       setRegion({ ...getLatLng(first), ...DEFAULT_DELTA });
     } else {
-      // Rosario aprox como fallback
-      setRegion({ latitude: -32.95, longitude: -60.65, ...DEFAULT_DELTA });
+      setRegion({ latitude: -32.95, longitude: -60.65, ...DEFAULT_DELTA }); // Rosario fallback
     }
   }, [items, userLoc, region]);
 
-  // Lista de marcadores válidos
+  // Marcadores válidos
   const markers = useMemo(
     () =>
       items
@@ -103,11 +98,9 @@ export default function MapaScreen() {
   };
 
   const onMapPress = () => {
-    // tocar el mapa limpia la selección (esto evita que “quede pegado”)
     if (selected) setSelected(null);
   };
 
-  // Botón para geolocalizar y centrar en mi ubicación
   const onPressLocate = async () => {
     try {
       let { status } = await Location.getForegroundPermissionsAsync();
@@ -121,9 +114,7 @@ export default function MapaScreen() {
       const me = { latitude: coords.latitude, longitude: coords.longitude };
       setUserLoc(me);
       centerOn(me);
-    } catch (e) {
-      // silencioso: no rompe el flujo
-    }
+    } catch {}
   };
 
   return (
@@ -135,11 +126,11 @@ export default function MapaScreen() {
           initialRegion={region}
           onPress={onMapPress}
           showsUserLocation={!!userLoc}
+          // ❌ desactiva el botón nativo (dejamos nuestro FAB)
+          showsMyLocationButton={false}
           toolbarEnabled={false}
           loadingEnabled
-          // 👇 fuerza Google Maps nativo en Android
           provider={Platform.OS === 'android' ? PROVIDER_GOOGLE : undefined}
-          // 👇 evita “lite mode” y caches que a veces desplazan marcadores al alejar
           cacheEnabled={Platform.OS === 'android' ? false : undefined}
           liteMode={Platform.OS === 'android' ? false : undefined}
         >
@@ -148,10 +139,12 @@ export default function MapaScreen() {
               key={c.id}
               coordinate={c.ll}
               onPress={() => onMarkerPress(c)}
-              // 👇 ancla exacto al centro del círculo custom
               anchor={{ x: 0.5, y: 0.5 }}
               centerOffset={{ x: 0, y: 0 }}
-              tracksViewChanges={false}
+              // 🔧 en Android mantener updates para asegurar render del marker custom
+              tracksViewChanges={Platform.OS === 'android'}
+              // para que quede “encima” de doodads del mapa
+              zIndex={999}
             >
               <View style={styles.pin}>
                 <Ionicons name="football-outline" size={16} color="#fff" />
@@ -182,8 +175,7 @@ export default function MapaScreen() {
               </Text>
             </View>
 
-            {/* Foto */}
-            {selected.photo || selected.photoUrl ? (
+            {(selected.photo || selected.photoUrl) ? (
               <Image
                 source={{ uri: selected.photo || selected.photoUrl }}
                 style={styles.photo}
@@ -202,7 +194,7 @@ export default function MapaScreen() {
         </View>
       )}
 
-      {/* FAB de geolocalización */}
+      {/* FAB geolocalización (único botón visible) */}
       <TouchableOpacity style={styles.fab} activeOpacity={0.85} onPress={onPressLocate}>
         <Ionicons name="locate" size={20} color="#333" />
       </TouchableOpacity>
@@ -225,7 +217,7 @@ const styles = StyleSheet.create({
     ...StyleSheet.absoluteFillObject,
     justifyContent: 'flex-end',
     paddingHorizontal: 16,
-    paddingBottom: 20, // despega de la tab bar
+    paddingBottom: 20,
   },
   card: {
     backgroundColor: '#fff',

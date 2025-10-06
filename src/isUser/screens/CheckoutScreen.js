@@ -76,10 +76,9 @@ export default function CheckoutScreen({ route, navigation }) {
         presentationStyle: 'pageSheet',
       });
 
-      // 👉 Simulamos confirmación inmediata (realmente la confirma el webhook en backend)
-      // Acá lo llevamos a la pantalla de "Reserva confirmada"
+      // ⚠️ La confirmación real la hace tu backend por webhook.
+      // A nivel UX, lo mandamos a "ReservaConfirmada" y agendamos recordatorio local.
       const reserva = { complejoId, name, address, fecha, hora, tipo, price: fullPrice };
-      // Programamos recordatorio local
       const when = computeReminderDate(fecha, hora, 120);
       await scheduleReservationReminder({
         title: '¡Tu reserva está confirmada!',

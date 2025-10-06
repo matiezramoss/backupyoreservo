@@ -1,11 +1,11 @@
 // src/navigation/UserTabs.js
-import React from 'react';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
-import { Ionicons } from '@expo/vector-icons';
-import ComplejosScreen from '../isUser/screens/ComplejosScreen';
-import MapaScreen from '../isUser/screens/MapaScreen';
-import DisponibilidadScreen from '../isUser/screens/DisponibilidadScreen';
+
 import HamburgerMenu from '../isUser/components/HamburgerMenu';
+import ComplejosScreen from '../isUser/screens/ComplejosScreen';
+import DisponibilidadScreen from '../isUser/screens/DisponibilidadScreen';
+import MapaScreen from '../isUser/screens/MapaScreen';
 
 const Tab = createBottomTabNavigator();
 
