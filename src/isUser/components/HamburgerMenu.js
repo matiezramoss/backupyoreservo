@@ -16,15 +16,12 @@ import {
 } from 'react-native';
 import { useAuth } from '../../context/AuthProvider';
 import { signOut } from '../../services/auth';
-import { pagarPrueba } from '../../services/mpService';
-
-const ACCENT = '#0a7';
+// import { pagarPrueba } from '../../services/mpService'; // lo dejamos fuera por ahora
 
 export default function HamburgerMenu() {
   const navigation = useNavigation();
   const { user, profile } = useAuth?.() || {};
   const [open, setOpen] = useState(false);
-  const [paying, setPaying] = useState(false);
 
   const displayName = useMemo(
     () => profile?.displayName || user?.displayName || 'Usuario',
@@ -41,39 +38,23 @@ export default function HamburgerMenu() {
   const onPressBuscar = () => {
     go('UserTabs', { screen: 'Complejos', params: { openSearch: true } });
   };
-
   const onPressTorneos = () => go('Torneos');
   const onPressMisReservas = () => go('MyBookings');
-  const onPressPadel = () => go('Padel');               // nueva
-  const onPressContactanos = () => go('Contactanos');   // nueva
-  const onPressRecomendar = async () => {               // nueva
+  const onPressPadel = () => go('Padel');              // 🔥 NUEVO
+  const onPressContact = () => go('Contact');          // 🔥 NUEVO
+
+  const onPressRecomendar = async () => {              // 🔥 NUEVO (Share nativo)
     try {
-      const link = 'https://expo.dev/%40matiasezramos/rn-firebase-auth'; // poné acá tu link público si querés
       await Share.share({
-        message: `Probá Yo Reservo ⚽️\n\nDescargá la app: ${link}`,
+        message:
+          'Probá YoReservo ⚽️ Reservá canchas fácil y rápido.\n\nAndroid (preview): https://expo.dev/accounts/matiasezramos/projects/rn-firebase-auth',
+        title: 'Recomendá YoReservo',
       });
     } catch (e) {
-      Alert.alert('Compartir', String(e?.message || e));
+      Alert.alert('Ups', 'No se pudo abrir el menú de compartir.');
     } finally {
       setOpen(false);
     }
-  };
-
-  const onPressOwnerStudio = () => {
-    setOpen(false);
-    const candidateNames = ['OwnerPanel', 'OwnerPanelScreen', 'OwnerStudio', 'OwnerStudioScreen'];
-    let nav = navigation;
-    for (let i = 0; i < 4 && nav; i += 1) {
-      const state = nav.getState?.();
-      const routeNames = state?.routeNames || [];
-      const found = candidateNames.find((n) => routeNames.includes(n));
-      if (found) {
-        nav.navigate(found);
-        return;
-      }
-      nav = nav.getParent?.();
-    }
-    console.warn('[HamburgerMenu] No se encontró ninguna screen de Owner (OwnerPanel/OwnerStudio).');
   };
 
   const onPressLogout = async () => {
@@ -81,19 +62,7 @@ export default function HamburgerMenu() {
     await signOut();
   };
 
-  const onPressPagoPrueba = async () => {
-    try {
-      setPaying(true);
-      await pagarPrueba();
-      setOpen(false);
-    } catch (e) {
-      Alert.alert('Error', String(e?.message || e));
-    } finally {
-      setPaying(false);
-    }
-  };
-
-  // insets para no chocar con status/navigation bars
+  // Alturas seguras para no chocar con status bar ni barra de navegación
   const topInset = Platform.select({
     ios: 60,
     android: (StatusBar.currentHeight || 0) + 12,
@@ -108,78 +77,63 @@ export default function HamburgerMenu() {
       </TouchableOpacity>
 
       <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
+        {/* Fondo con blur/fade */}
         <TouchableWithoutFeedback onPress={() => setOpen(false)}>
           <View style={styles.backdrop} />
         </TouchableWithoutFeedback>
 
+        {/* Panel “glass” flotante */}
         <View style={[styles.panel, { top: topInset, bottom: bottomInset }]}>
-          {/* Header usuario */}
-          <View style={styles.userHeader}>
+          <View style={styles.headerRow}>
             <View style={styles.avatar}>
               <Ionicons name="person" size={22} color="#0a7" />
             </View>
-            <View style={{ flex: 1 }}>
+            <View style={{ flex: 1, marginLeft: 8 }}>
               <Text style={styles.userName} numberOfLines={1}>{displayName}</Text>
               <Text style={styles.userMail} numberOfLines={1}>{email}</Text>
             </View>
+            <TouchableOpacity onPress={() => setOpen(false)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+              <Ionicons name="close" size={18} color="#666" />
+            </TouchableOpacity>
           </View>
 
-          <View style={styles.separator} />
+          <View style={styles.section}>
+            <MenuItem icon="search-outline" label="Buscar complejos" onPress={onPressBuscar} />
+            <MenuItem icon="trophy-outline" label="Torneos" onPress={onPressTorneos} />
+            <MenuItem icon="calendar-outline" label="Mis reservas" onPress={onPressMisReservas} />
+            <MenuItem icon="tennisball-outline" label="Pádel" onPress={onPressPadel} />
+          </View>
 
-          {/* Sección navegación principal */}
-          <SectionTitle icon="grid-outline" title="General" />
-          <MenuItem icon="search-outline" label="Buscar complejos" onPress={onPressBuscar} />
-          <MenuItem icon="calendar-outline" label="Mis reservas" onPress={onPressMisReservas} />
-          <MenuItem icon="trophy-outline" label="Torneos" onPress={onPressTorneos} />
-
-          <View style={styles.separator} />
-
-          {/* Novedades y crecimiento */}
-          <SectionTitle icon="sparkles-outline" title="Explorar" />
-          <MenuItem icon="tennisball-outline" label="Pádel" onPress={onPressPadel} />
-          <MenuItem icon="share-outline" label="Recomendar" onPress={onPressRecomendar} />
-          <MenuItem icon="chatbubble-ellipses-outline" label="Contactanos" onPress={onPressContactanos} />
-
-          {/* Pago prueba (si lo usás, descomentalo) */}
-          {/* <MenuItem icon="card-outline" label="Pago de prueba" onPress={onPressPagoPrueba} /> */}
+          <View style={styles.section}>
+            <MenuItem icon="chatbubble-ellipses-outline" label="Contactanos" onPress={onPressContact} />
+            <MenuItem icon="share-social-outline" label="Recomendar app" onPress={onPressRecomendar} />
+          </View>
 
           {isOwner && (
-            <>
-              <View style={styles.separator} />
-              <SectionTitle icon="construct-outline" title="Owner" />
-              <MenuItem icon="build-outline" label="Owner Studio" onPress={onPressOwnerStudio} />
-            </>
+            <View style={styles.section}>
+              <MenuItem icon="construct-outline" label="Owner Studio" onPress={() => go('OwnerStudio')} />
+            </View>
           )}
 
-          <View style={{ flex: 1 }} />
-
-          <View style={styles.separator} />
-          <MenuItem icon="exit-outline" label="Salir" onPress={onPressLogout} danger />
+          <View style={styles.footer}>
+            <MenuItem icon="exit-outline" label="Salir" onPress={onPressLogout} danger />
+          </View>
         </View>
       </Modal>
     </>
   );
 }
 
-function SectionTitle({ icon, title }) {
-  return (
-    <View style={styles.sectionTitleRow}>
-      <Ionicons name={icon} size={14} color="#999" />
-      <Text style={styles.sectionTitle}>{title}</Text>
-    </View>
-  );
-}
-
 function MenuItem({ icon, label, onPress, danger }) {
   return (
-    <TouchableOpacity onPress={onPress} style={styles.item} activeOpacity={0.85}>
-      <View style={[styles.itemIconWrap, danger && { backgroundColor: '#fee' }]}>
-        <Ionicons name={icon} size={18} color={danger ? '#b91c1c' : ACCENT} />
+    <TouchableOpacity onPress={onPress} style={[styles.item, danger && { backgroundColor: '#fff5f5' }]} activeOpacity={0.9}>
+      <View style={[styles.iconWrap, danger && { borderColor: '#fca5a5', backgroundColor: '#fee2e2' }]}>
+        <Ionicons name={icon} size={18} color={danger ? '#b91c1c' : '#0a7'} />
       </View>
       <Text style={[styles.itemText, danger && { color: '#b91c1c', fontWeight: '800' }]} numberOfLines={1}>
         {label}
       </Text>
-      <Ionicons name="chevron-forward" size={16} color={danger ? '#b91c1c' : '#aaa'} />
+      <Ionicons name="chevron-forward" size={18} color={danger ? '#b91c1c' : '#9ca3af'} />
     </TouchableOpacity>
   );
 }
@@ -187,53 +141,64 @@ function MenuItem({ icon, label, onPress, danger }) {
 const styles = StyleSheet.create({
   backdrop: {
     ...StyleSheet.absoluteFillObject,
-    backgroundColor: 'rgba(0,0,0,0.28)',
+    backgroundColor: 'rgba(16,16,16,0.25)',
   },
   panel: {
     position: 'absolute',
     right: 10,
-    width: 280,
-    backgroundColor: '#fff',
+    left: 10,
+    backgroundColor: 'rgba(255,255,255,0.88)',
     borderRadius: 18,
     padding: 14,
     borderWidth: 1,
-    borderColor: '#eef2f3',
+    borderColor: 'rgba(234,234,234,0.9)',
+    // “glass” shadow
     shadowColor: '#000',
-    shadowOpacity: 0.12,
-    shadowRadius: 12,
-    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.08,
+    shadowRadius: 16,
+    shadowOffset: { width: 0, height: 8 },
     elevation: 8,
   },
-  userHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: 4,
-    gap: 10,
+  headerRow: {
+    flexDirection: 'row', alignItems: 'center', marginBottom: 10,
   },
   avatar: {
-    width: 34, height: 34, borderRadius: 17,
-    backgroundColor: '#EAF7F1',
+    width: 36, height: 36, borderRadius: 18,
+    borderWidth: 1, borderColor: '#0a7',
     alignItems: 'center', justifyContent: 'center',
-    borderWidth: 1, borderColor: '#D6F0E3',
+    backgroundColor: '#F5FFFB',
   },
   userName: { fontSize: 16, fontWeight: '900', color: '#111' },
   userMail: { fontSize: 12, color: '#666', marginTop: 2 },
-  separator: { height: 1, backgroundColor: '#f2f2f2', marginVertical: 10 },
 
-  sectionTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 4, paddingHorizontal: 2 },
-  sectionTitle: { fontSize: 12, fontWeight: '800', color: '#999' },
-
-  item: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: 10,
-    gap: 12,
+  section: {
+    backgroundColor: '#fff',
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: '#eef2f2',
+    padding: 8,
+    marginTop: 10,
   },
-  itemIconWrap: {
-    width: 30, height: 30, borderRadius: 8,
-    backgroundColor: '#F1FBF6',
+  item: {
+    flexDirection: 'row', alignItems: 'center',
+    paddingVertical: 10, paddingHorizontal: 8,
+    borderRadius: 12,
+  },
+  iconWrap: {
+    width: 34, height: 34, borderRadius: 10,
+    borderWidth: 1, borderColor: '#c7f0e3',
     alignItems: 'center', justifyContent: 'center',
-    borderWidth: 1, borderColor: '#E3F5EB',
+    backgroundColor: '#e8fbf4',
+    marginRight: 10,
   },
   itemText: { flex: 1, fontSize: 15, color: '#111', fontWeight: '700' },
+
+  footer: {
+    marginTop: 12,
+    backgroundColor: '#fff',
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: '#fee2e2',
+    padding: 8,
+  },
 });
