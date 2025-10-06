@@ -126,8 +126,8 @@ const styles = StyleSheet.create({
     width: '88%',
     height: 64,
     alignSelf: 'center',
-    marginTop: 20,
-    marginBottom: 12,
+    marginTop: 45,
+    marginBottom: 10,
   },
 
   label: { fontWeight: '600', marginTop: 10, marginBottom: 6 },
