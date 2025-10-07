@@ -4,15 +4,33 @@ import { useNavigation } from '@react-navigation/native';
 import { useMemo } from 'react';
 import { Image, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 
-function toPriceLabel(v) {
-  if (v == null) return '';
-  const n = Number(v);
-  if (!Number.isFinite(n)) return String(v);
-  try {
-    return `$${n.toLocaleString('es-AR', { maximumFractionDigits: 2 })}`;
-  } catch {
-    return `$${n}`;
+// Formatea ARS con miles en punto y 0 decimales.
+// Soporta números y strings tipo "36.891", "36891", "36,891" o "36,89".
+function formatPriceARS(raw) {
+  if (raw == null) return '';
+  let n;
+
+  if (typeof raw === 'number') {
+    n = raw;
+  } else {
+    let s = String(raw).trim();
+
+    // Caso "36.891" (puntos de miles): quitar puntos
+    if (/^\d{1,3}(\.\d{3})+$/.test(s)) {
+      n = Number(s.replace(/\./g, ''));
+    } else {
+      // Quitar separadores de miles y normalizar coma a punto
+      s = s.replace(/\./g, '').replace(',', '.');
+      n = Number(s);
+    }
   }
+
+  if (!Number.isFinite(n)) return String(raw);
+  // Mostrar sin decimales (punto de miles)
+  return '$' + n.toLocaleString('es-AR', {
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 0,
+  });
 }
 
 function normalizeServicios(servicios) {
@@ -30,8 +48,11 @@ export default function ComplexCard({ item }) {
   const photo = item?.photo || item?.photoUrl || null;
   const title = item?.name || 'Sin nombre';
   const address = item?.address || '—';
-  const price = item?.price ?? item?.precio ?? item?.costo ?? item?.priceNum ?? null;
-  const priceLabel = useMemo(() => toPriceLabel(price), [price]);
+
+  // Tomamos el primer campo de precio disponible
+  const priceRaw = item?.price ?? item?.precio ?? item?.costo ?? item?.priceNum ?? null;
+  const priceLabel = useMemo(() => formatPriceARS(priceRaw), [priceRaw]);
+
   const servicios = useMemo(() => normalizeServicios(item?.servicios), [item?.servicios]);
 
   const onPressDetail = () => {
@@ -39,7 +60,6 @@ export default function ComplexCard({ item }) {
   };
 
   const onPressReservar = () => {
-    // Usa la screen específica para un complejo (ya la tenés en tu stack)
     navigation.navigate('DisponibilidadComplejo', {
       complejoId: item?.id,
       complejoName: item?.name || 'Complejo',

@@ -51,7 +51,7 @@ export default function ComplejosScreen({ navigation, route }) {
         searchOpen ? (
           <TouchableOpacity
             onPress={() => setSearchOpen(false)}
-            style={{ paddingHorizontal: 12, }}
+            style={{ paddingHorizontal: 12 }}
             accessibilityRole="button"
             accessibilityLabel="Cerrar búsqueda"
           >
@@ -68,7 +68,6 @@ export default function ComplejosScreen({ navigation, route }) {
             returnKeyType="search"
             style={styles.searchInput}
             clearButtonMode="while-editing"
-            
           />
         ) : (
           <Text style={styles.headerTitle}>Complejos</Text>
@@ -135,7 +134,10 @@ export default function ComplejosScreen({ navigation, route }) {
         data={filtered}
         keyExtractor={(item) => item.id}
         contentContainerStyle={{ paddingVertical: 8, paddingBottom: 8 }}
-        renderItem={({ item }) => <ComplexCard item={item} />}
+        renderItem={({ item }) => (
+          // ✅ La card se encarga de formatear el precio
+          <ComplexCard item={item} />
+        )}
       />
     );
   };
