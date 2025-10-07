@@ -330,7 +330,7 @@ const s = StyleSheet.create({
   fab: {
     position: 'absolute',
     right: 16,
-    bottom: 16,
+    bottom: 50,
     backgroundColor: ACCENT,
     paddingHorizontal: 18,
     paddingVertical: 12,
@@ -341,5 +341,5 @@ const s = StyleSheet.create({
     shadowOffset: { width: 0, height: 3 },
     elevation: 5,
   },
-  fabTxt: { color: '#fff', fontWeight: '900' },
+  fabTxt: { color: '#fff', fontWeight: '900'},
 });

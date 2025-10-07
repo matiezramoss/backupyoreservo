@@ -1,18 +1,18 @@
 // src/isAdmin/screens/AdminReservasScreen.js
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import {
-  View,
-  Text,
-  StyleSheet,
-  FlatList,
-  TouchableOpacity,
-  TextInput,
-  Alert,
-  ActivityIndicator,
-} from 'react-native';
 import { doc, getDoc } from 'firebase/firestore';
-import { db, auth } from '../../services/firebase';
-import { crearReservaAdmin, listenCupos, dateToISO } from '../../services/reservas';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  ActivityIndicator,
+  Alert,
+  FlatList,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
+} from 'react-native';
+import { auth, db } from '../../services/firebase';
+import { crearReservaAdmin, dateToISO, listenCupos } from '../../services/reservas';
 
 const pad2 = (n) => String(n).padStart(2, '0');
 const normalizeHora = (h) => {
@@ -341,7 +341,7 @@ export default function AdminReservasScreen({ route }) {
       />
 
       {!formOK && (
-        <Text style={{ marginTop: 8, color: '#b00', fontWeight: '700' }}>
+        <Text style={{ marginTop: 10, color: '#b00', fontWeight: '700', paddingBottom: 35 }}>
           Completá email, nombre y teléfono para habilitar la creación.
         </Text>
       )}

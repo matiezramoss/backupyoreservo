@@ -1,26 +1,32 @@
 // src/screens/LoginScreen.js
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useEffect, useState } from 'react';
-import { Alert, Image, Linking, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import {
+  Alert,
+  Image,
+  ImageBackground,
+  Linking,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View
+} from 'react-native';
 import PrimaryButton from '../components/PrimaryButton';
 import { getAuthErrorMessage, signIn } from '../services/auth';
-
 
 export default function LoginScreen({ navigation, route }) {
   const [email, setEmail]   = useState('');
   const [pass, setPass]     = useState('');
   const [loading, setLoading] = useState(false);
 
-  // 🔒 Ocultamos el header SOLO en Login para evitar la franja superior
+  // 🔒 Ocultamos el header SOLO en Login
   useEffect(() => {
     const prev = navigation.getParent?.() || navigation;
-    const restore = prev?.setOptions?.({ headerShown: false });
-    return () => {
-      // cuando salís de Login no tocamos nada más
-    };
+    prev?.setOptions?.({ headerShown: false });
   }, [navigation]);
 
-  // si vengo de Register, muestro el modal acá
+  // Aviso al volver del registro
   useEffect(() => {
     const unsub = navigation.addListener('focus', () => {
       if (route?.params?.justRegistered) {
@@ -35,7 +41,6 @@ export default function LoginScreen({ navigation, route }) {
     try {
       setLoading(true);
       await signIn({ email: email.trim(), password: pass });
-      // onAuthStateChanged te lleva a las tabs
     } catch (e) {
       Alert.alert('No pudimos ingresar', getAuthErrorMessage(e));
     } finally {
@@ -48,110 +53,168 @@ export default function LoginScreen({ navigation, route }) {
   };
 
   return (
-    <View style={styles.container}>
-      {/* Logo de la app */}
-      <Image
-        source={require('./logo.png')}
-        style={styles.logo}
-        resizeMode="contain"
-      />
+    <ImageBackground
+      source={require('./bgImagen.jpg')}
+      resizeMode="cover"
+      style={styles.bg}
+    >
+      {/* Capa de color difuminada encima */}
+      <View style={styles.overlay} />
 
-      <Text style={styles.label}>Email</Text>
-      <TextInput
-        value={email}
-        onChangeText={setEmail}
-        placeholder="tu@email.com"
-        style={styles.input}
-        keyboardType="email-address"
-        autoCapitalize="none"
-        autoCorrect={false}
-        spellCheck={false}
-        textContentType="emailAddress"
-        autoComplete="email"
-      />
+      <View style={styles.container}>
+        {/* Logo */}
+        <Image
+          source={require('./logo.png')}
+          style={styles.logo}
+          resizeMode="contain"
+        />
 
-      <Text style={styles.label}>Contraseña</Text>
-      <TextInput
-        value={pass}
-        onChangeText={setPass}
-        placeholder="••••••••"
-        style={styles.input}
-        secureTextEntry
-        autoCapitalize="none"
-        autoCorrect={false}
-        spellCheck={false}
-        textContentType="password"
-        autoComplete="off"
-        marginBottom={12}
-      />
+        {/* Tarjeta “glass-lite” del formulario */}
+        <View style={styles.formCard}>
+          <Text style={styles.label}>Email</Text>
+          <TextInput
+            value={email}
+            onChangeText={setEmail}
+            placeholder="tu@email.com"
+            placeholderTextColor="rgba(0,0,0,0.45)"
+            style={styles.input}
+            keyboardType="email-address"
+            autoCapitalize="none"
+            autoCorrect={false}
+            spellCheck={false}
+            textContentType="emailAddress"
+            autoComplete="email"
+          />
 
-      <PrimaryButton
-        title={loading ? 'Ingresando…' : 'Entrar'}
-        onPress={onSubmit}
-        disabled={loading}
-        style={{ marginTop: 18 }}
-      />
+          <Text style={styles.label}>Contraseña</Text>
+          <TextInput
+            value={pass}
+            onChangeText={setPass}
+            placeholder="••••••••"
+            placeholderTextColor="rgba(0,0,0,0.45)"
+            style={styles.input}
+            secureTextEntry
+            autoCapitalize="none"
+            autoCorrect={false}
+            spellCheck={false}
+            textContentType="password"
+            autoComplete="off"
+            marginBottom={12}
+          />
 
-      <TouchableOpacity
-        style={{ marginTop: 14, alignSelf: 'center' }}
-        onPress={() => navigation.navigate('ResetPassword')}
-      >
-        <Text style={styles.linkPrimary}>¿Olvidaste tu contraseña?</Text>
-      </TouchableOpacity>
+          <PrimaryButton
+            title={loading ? 'Ingresando…' : 'Entrar'}
+            onPress={onSubmit}
+            disabled={loading}
+            style={{ 
+              marginTop: 18, 
+              backgroundColor: '#143A62' // HEX: #143A62 | RGB: rgb(20, 58, 98)
+            }}
+          />
 
-      <View style={styles.ctaRow}>
-        <Text style={styles.ctaMuted}>¿No tenés cuenta?</Text>
-        <TouchableOpacity onPress={() => navigation.navigate('Register')}>
-          <Text style={styles.linkPrimary}>  Registrate</Text>
-        </TouchableOpacity>
+          <TouchableOpacity
+            style={{ marginTop: 14, alignSelf: 'center' }}
+            onPress={() => navigation.navigate('ResetPassword')}
+          >
+            <Text style={styles.linkPrimary}>¿Olvidaste tu contraseña?</Text>
+          </TouchableOpacity>
+
+          <View style={styles.ctaRow}>
+            <Text style={styles.ctaMuted}>¿No tenés cuenta?</Text>
+            <TouchableOpacity onPress={() => navigation.navigate('Register')}>
+              <Text style={styles.linkPrimary}>  Registrate</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+
+        {/* Contacto */}
+        <View style={styles.contactBox}>
+          <Text style={styles.contactTitle}>¿Querés sumar tu complejo?</Text>
+          <TouchableOpacity
+            style={styles.contactRow}
+            onPress={openEmail}
+            activeOpacity={0.8}
+          >
+            <Ionicons name="mail-outline" size={18} />
+            <Text style={styles.contactMail}>somosqruta@gmail.com</Text>
+          </TouchableOpacity>
+        </View>
       </View>
-
-      {/* Bloque de contacto al pie */}
-      <View style={styles.contactBox}>
-        <Text style={styles.contactTitle}>¿Querés sumar tu complejo?</Text>
-        <TouchableOpacity style={styles.contactRow} onPress={openEmail} activeOpacity={0.8}>
-          <Ionicons name="mail-outline" size={18} color={ACCENT} />
-          <Text style={styles.contactMail}>somosqruta@gmail.com</Text>
-        </TouchableOpacity>
-      </View>
-    </View>
+    </ImageBackground>
   );
 }
 
-const ACCENT = '#287debeb';
+const ACCENT = '#0a7';
 const styles = StyleSheet.create({
-  container: { flex: 1, padding: 16, justifyContent: 'flex-start', backgroundColor: '#fff' },
-
-  // Logo arriba
+  bg: {
+    flex: 1,
+    justifyContent: 'center',
+  },
+  // 🎨 capa verde translúcida por encima del fondo
+  overlay: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: 'rgba(194, 194, 194, 0.63)', // verde “YoReservo”
+  },
+  container: {
+    flex: 1,
+    padding: 16,
+    justifyContent: 'flex-start',
+  },
   logo: {
-    width: '88%',
-    height: 64,
+    width: '84%',
+    height: 68,
     alignSelf: 'center',
-    marginTop: 45,
-    marginBottom: 10,
+    marginTop: 44,
+    marginBottom: 14,
   },
 
-  label: { fontWeight: '600', marginTop: 10, marginBottom: 6 },
-  input: {
-    backgroundColor: '#fff',
-    borderWidth: 1, borderColor: '#e3e3e3',
-    borderRadius: 10, paddingHorizontal: 12, paddingVertical: 12,
+  // 📦 tarjeta “glass-lite” (sin dependencias)
+  formCard: {
+    backgroundColor: 'rgba(255,255,255,0.88)',
+    borderRadius: 16,
+    padding: 14,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.55)',
+    // sombra suave para levantar del fondo
+    shadowColor: '#000',
+    shadowOpacity: 0.12,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 4,
   },
-  linkPrimary: { color: ACCENT, fontWeight: '700' },
+
+  label: { fontWeight: '700', marginTop: 10, marginBottom: 6, color: '#0c1b17' },
+  input: {
+    backgroundColor: 'rgba(255,255,255,0.92)',
+    borderWidth: 1,
+    borderColor: 'rgba(227,227,227,0.9)',
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 12,
+    color: '#0d0d0d',
+  },
+  linkPrimary: { color: '#0a7', fontWeight: '800' },
   ctaRow: { flexDirection: 'row', justifyContent: 'center', marginTop: 10 },
-  ctaMuted: { color: '#555' },
+  ctaMuted: { color: '#2b4240', fontWeight: '600' },
 
   // contacto
   contactBox: {
     marginTop: 'auto',
-    paddingTop: 14,
+    paddingTop: 16,
     borderTopWidth: 1,
-    borderTopColor: '#eee',
+    borderTopColor: 'rgba(255,255,255,0.55)',
     alignItems: 'center',
-    marginBottom: 20,
+    marginBottom: 25,
   },
-  contactTitle: { fontSize: 14, fontWeight: '700', color: '#979595ff', marginBottom: 0 },
-  contactRow: { flexDirection: 'row', alignItems: 'center', gap: 1, marginBottom: 20 },
-  contactMail: { color: ACCENT, fontWeight: '700', marginLeft: 4, marginBottom: 2
-   },
+  contactTitle: {
+    fontSize: 14,
+    fontWeight: '800',
+    color: '#e9fffa',
+    marginBottom: 2,
+    textShadowColor: 'rgba(0,0,0,0.08)',
+    textShadowRadius: 6,
+    textShadowOffset: { width: 0, height: 1 },
+  },
+  contactRow: { flexDirection: 'row', alignItems: 'center', gap: 2, marginBottom: 15 },
+  contactMail: { fontWeight: '700', marginTop: 2 },
 });

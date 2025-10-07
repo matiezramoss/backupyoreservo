@@ -1,18 +1,17 @@
 // src/isUser/screens/ComplejoDetalleScreen.js
-import React, { useEffect, useMemo, useState } from 'react';
+import Ionicons from '@expo/vector-icons/Ionicons';
+import { doc, onSnapshot } from 'firebase/firestore';
+import { useEffect, useMemo, useState } from 'react';
 import {
-  View,
-  Text,
-  StyleSheet,
   ActivityIndicator,
   Image,
-  FlatList,
-  ScrollView,
   Linking,
+  ScrollView,
+  StyleSheet,
+  Text,
   TouchableOpacity,
+  View
 } from 'react-native';
-import { doc, onSnapshot } from 'firebase/firestore';
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { db } from '../../services/firebase';
 
 function FieldRow({ label, value, pill, pillColor }) {
@@ -281,10 +280,12 @@ export default function ComplejoDetalleScreen({ route, navigation }) {
             paddingVertical: 12,
             borderRadius: 10,
             alignItems: 'center',
+            justifyContent: 'center',
+            marginBottom: 20,
           }}
           activeOpacity={0.9}
         >
-          <Text style={{ color: '#fff', fontWeight: '800' }}>
+          <Text style={{ color: '#fff', fontWeight: '800', }}>
             Reservar en este complejo
           </Text>
         </TouchableOpacity>

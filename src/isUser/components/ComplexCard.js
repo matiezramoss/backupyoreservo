@@ -1,136 +1,242 @@
-// import React from 'react';
-// import { View, Text, Image, StyleSheet } from 'react-native';
-
-// const PLACEHOLDER = 'https://placehold.co/120x80/png?text=Cancha';
-
-// function toDisplay(v) {
-//   if (v == null) return '';
-//   if (typeof v === 'string' || typeof v === 'number') return String(v);
-//   const lat = v?.latitude ?? v?._lat;
-//   const lng = v?.longitude ?? v?._long;
-//   if (typeof lat === 'number' && typeof lng === 'number') {
-//     return `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
-//   }
-//   return '';
-// }
-
-// export default function ComplexCard({ item }) {
-//   const nameLabel = toDisplay(item?.name) || 'Sin nombre';
-//   // AHORA usa address; si no existe, intenta con direccion
-//   const addressLabel = toDisplay(item?.address ?? item?.direccion);
-//   const phoneLabel = toDisplay(item?.phone);
-
-//   let tiposLabel = '—';
-//   if (Array.isArray(item?.tipos) && item.tipos.length) {
-//     tiposLabel = item.tipos.map((x) => String(x)).join(' · ');
-//   }
-
-//   const uri =
-//     typeof item?.photoUrl === 'string' && item.photoUrl ? item.photoUrl : PLACEHOLDER;
-
-//   return (
-//     <View style={styles.card}>
-//       <Image source={{ uri }} style={styles.photo} />
-
-//       <View style={styles.info}>
-//         <Text style={styles.name} numberOfLines={1}>{nameLabel}</Text>
-
-//         {!!addressLabel && (
-//           <Text style={styles.line} numberOfLines={1}>{addressLabel}</Text>
-//         )}
-
-//         {/* {!!phoneLabel && (
-//           <Text style={styles.line} numberOfLines={1}>{phoneLabel}</Text>
-//         )} */}
-
-//         <Text style={styles.tags}>Canchas de: {tiposLabel}</Text>
-//       </View>
-//     </View>
-//   );
-// }
-
-// const styles = StyleSheet.create({
-//   card: {
-//     flexDirection: 'row',
-//     gap: 12,
-//     padding: 12,
-//     backgroundColor: '#fff',
-//     borderRadius: 12,
-//     borderWidth: 1,
-//     borderColor: '#eee',
-//     marginHorizontal: 12,
-//     marginVertical: 6,
-//   },
-//   photo: { width: 120, height: 80, borderRadius: 10, backgroundColor: '#f2f2f2' },
-//   info: { flex: 1, justifyContent: 'center' },
-//   name: { fontSize: 16, fontWeight: '700', color: '#111' },
-//   line: { marginTop: 2, color: '#555' },
-//   tags: { marginTop: 6, color: '#333' },
-// });
-
-
-
 // src/isUser/components/ComplexCard.js
-import React from 'react';
-import { View, Text, Image, StyleSheet, TouchableOpacity } from 'react-native';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { useNavigation } from '@react-navigation/native';
+import { useMemo } from 'react';
+import { Image, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+
+function toPriceLabel(v) {
+  if (v == null) return '';
+  const n = Number(v);
+  if (!Number.isFinite(n)) return String(v);
+  try {
+    return `$${n.toLocaleString('es-AR', { maximumFractionDigits: 2 })}`;
+  } catch {
+    return `$${n}`;
+  }
+}
+
+function normalizeServicios(servicios) {
+  if (!servicios) return [];
+  if (Array.isArray(servicios)) return servicios.map(String).filter(Boolean).slice(0, 4);
+  if (typeof servicios === 'string') {
+    return servicios.split(',').map(s => s.trim()).filter(Boolean).slice(0, 4);
+  }
+  return [];
+}
 
 export default function ComplexCard({ item }) {
   const navigation = useNavigation();
 
-  const photo = item.photo || item.photoUrl || null;
-  const priceLabel = item.price ? (/^\$/.test(item.price) ? item.price : `$${item.price}`) : '';
+  const photo = item?.photo || item?.photoUrl || null;
+  const title = item?.name || 'Sin nombre';
+  const address = item?.address || '—';
+  const price = item?.price ?? item?.precio ?? item?.costo ?? item?.priceNum ?? null;
+  const priceLabel = useMemo(() => toPriceLabel(price), [price]);
+  const servicios = useMemo(() => normalizeServicios(item?.servicios), [item?.servicios]);
 
-  const goDetail = () => {
-    navigation.navigate('ComplejoDetalle', { complejoId: item.id });
+  const onPressDetail = () => {
+    navigation.navigate('ComplejoDetalle', { complejoId: item?.id });
+  };
+
+  const onPressReservar = () => {
+    // Usa la screen específica para un complejo (ya la tenés en tu stack)
+    navigation.navigate('DisponibilidadComplejo', {
+      complejoId: item?.id,
+      complejoName: item?.name || 'Complejo',
+    });
   };
 
   return (
-    <TouchableOpacity onPress={goDetail} activeOpacity={0.9} style={styles.card}>
-      <View style={styles.rowTop}>
-        <Text style={styles.name} numberOfLines={1}>{item.name || 'Sin nombre'}</Text>
-        {!!priceLabel && <Text style={styles.price}>{priceLabel}</Text>}
-      </View>
+    <View style={s.cardWrap}>
+      <TouchableOpacity
+        activeOpacity={0.9}
+        style={s.card}
+        onPress={onPressDetail}
+      >
+        {/* Banner */}
+        <View style={s.banner}>
+          {photo ? (
+            <Image source={{ uri: photo }} style={s.bannerImg} resizeMode="cover" />
+          ) : (
+            <View style={[s.bannerImg, s.bannerPlaceholder]}>
+              <Ionicons name="image-outline" size={28} color="#bdbdbd" />
+            </View>
+          )}
+          {/* Overlay para contraste del título */}
+          <View style={s.bannerOverlay} />
+          {/* Título */}
+          <View style={s.bannerTitleRow}>
+            <Text style={s.title} numberOfLines={1}>{title}</Text>
+            <Ionicons name="chevron-forward" size={18} color="#fff" />
+          </View>
 
-      <Text style={styles.addr} numberOfLines={1}>{item.address || '—'}</Text>
-
-      <View style={{ height: 8 }} />
-
-      {/* Foto */}
-      {photo ? (
-        <Image source={{ uri: photo }} style={styles.photo} resizeMode="cover" />
-      ) : (
-        <View style={[styles.photo, styles.phPlaceholder]}>
-          <Text style={{ color: '#999', fontWeight: '700' }}>Sin foto</Text>
+          {/* Pill de precio si existe */}
+          {!!priceLabel && (
+            <View style={s.pricePill}>
+              <Text style={s.pricePillTxt}>{priceLabel}</Text>
+            </View>
+          )}
         </View>
-      )}
-    </TouchableOpacity>
+
+        {/* Contenido */}
+        <View style={s.body}>
+          <View style={s.addrRow}>
+            <Ionicons name="location-outline" size={16} color="#5f6a6a" />
+            <Text style={s.addr} numberOfLines={1}>{address}</Text>
+          </View>
+
+          {/* Chips de servicios (máx 4) */}
+          {!!servicios.length && (
+            <View style={s.chipsRow}>
+              {servicios.map((sv, i) => (
+                <Text key={`${sv}-${i}`} style={s.chip}>{sv}</Text>
+              ))}
+            </View>
+          )}
+
+          {/* CTA row */}
+          <View style={s.ctaRow}>
+            <TouchableOpacity onPress={onPressDetail} activeOpacity={0.9} style={[s.btn, s.btnGhost]}>
+              <Ionicons name="information-circle-outline" size={16} color="#0a7" />
+              <Text style={[s.btnTxt, { color: '#0a7' }]}>Ver detalle</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity onPress={onPressReservar} activeOpacity={0.9} style={[s.btn, s.btnPrimary]}>
+              <Ionicons name="calendar-outline" size={16} color="#fff" />
+              <Text style={[s.btnTxt, { color: '#fff' }]}>Reservar</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </TouchableOpacity>
+    </View>
   );
 }
 
-const styles = StyleSheet.create({
+const s = StyleSheet.create({
+  cardWrap: {
+    paddingHorizontal: 16,
+    marginBottom: 12,
+  },
   card: {
     backgroundColor: '#fff',
-    borderRadius: 12,
+    borderRadius: 16,
+    overflow: 'hidden',
     borderWidth: 1,
     borderColor: '#eee',
-    padding: 12,
-    marginHorizontal: 12,
-   marginVertical: 6
+    // sombra suave
+    shadowColor: '#000',
+    shadowOpacity: 0.07,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 3,
   },
-  rowTop: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  name: { flex: 1, fontWeight: '900', color: '#111' },
-  price: { fontWeight: '900', color: '#0a7' },
-  addr: { color: '#555', marginTop: 2 },
-  photo: {
-    marginTop: 10,
-    width: '100%',
+  banner: {
     height: 140,
-    borderRadius: 10,
-    backgroundColor: '#f3f3f3',
+    position: 'relative',
+    backgroundColor: '#f2f2f2',
   },
-  phPlaceholder: {
+  bannerImg: {
+    ...StyleSheet.absoluteFillObject,
+    width: '100%',
+    height: '100%',
+  },
+  bannerPlaceholder: {
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  bannerOverlay: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: 'rgba(0,0,0,0.25)',
+  },
+  bannerTitleRow: {
+    position: 'absolute',
+    left: 12,
+    right: 12,
+    bottom: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  title: {
+    flex: 1,
+    color: '#fff',
+    fontSize: 18,
+    fontWeight: '900',
+    textShadowColor: 'rgba(0,0,0,0.25)',
+    textShadowRadius: 6,
+    textShadowOffset: { width: 0, height: 1 },
+  },
+  pricePill: {
+    position: 'absolute',
+    top: 10,
+    right: 10,
+    backgroundColor: '#0a7',
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+  },
+  pricePillTxt: {
+    color: '#fff',
+    fontWeight: '800',
+    fontSize: 12,
+  },
+
+  body: {
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+  },
+  addrRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  addr: {
+    flex: 1,
+    color: '#5f6a6a',
+  },
+
+  chipsRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+    marginTop: 8,
+  },
+  chip: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
+    backgroundColor: '#f3faf7',
+    borderWidth: 1,
+    borderColor: '#d8f1e8',
+    color: '#0f5132',
+    fontWeight: '700',
+    fontSize: 12,
+  },
+
+  ctaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    marginTop: 12,
+  },
+  btn: {
+    flex: 1,
+    height: 40,
+    borderRadius: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    borderWidth: 1,
+  },
+  btnGhost: {
+    backgroundColor: '#fff',
+    borderColor: '#0a7',
+  },
+  btnPrimary: {
+    backgroundColor: '#0a7',
+    borderColor: '#0a7',
+  },
+  btnTxt: {
+    fontWeight: '800',
   },
 });
