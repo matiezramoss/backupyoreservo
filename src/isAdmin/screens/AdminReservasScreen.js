@@ -1,5 +1,5 @@
 // src/isAdmin/screens/AdminReservasScreen.js
-import { doc, getDoc } from 'firebase/firestore';
+import { doc, getDoc, onSnapshot } from 'firebase/firestore';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -22,11 +22,7 @@ const normalizeHora = (h) => {
 const emailOk = (e) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(e || '').trim());
 const phoneOk = (t) => String(t || '').replace(/\D/g, '').length >= 7;
 
-const HORAS = [
-  '00:00','01:00','02:00','03:00','04:00','05:00','06:00','07:00',
-  '08:00','09:00','10:00','11:00','12:00','13:00','14:00','15:00',
-  '16:00','17:00','18:00','19:00','20:00','21:00','22:00','23:00',
-];
+// ⚠️ YA NO USAMOS HORAS HARDCODEADAS
 
 async function resolveComplexIdFromUser() {
   const me = await getDoc(doc(db, 'users', auth.currentUser.uid));
@@ -121,6 +117,19 @@ function WeekPager({ valueISO, onChange }) {
 }
 /* ========================================================== */
 
+// normaliza horariosBase[tipo] a array de "HH:mm"
+function normalizeHorariosLista(v) {
+  if (!v) return [];
+  if (Array.isArray(v)) return v.map((h) => normalizeHora(h)).filter(Boolean);
+  if (typeof v === 'string') {
+    return v
+      .split(',')
+      .map((x) => normalizeHora(x.trim()))
+      .filter(Boolean);
+  }
+  return [];
+}
+
 export default function AdminReservasScreen({ route }) {
   const complexIdParam = route.params?.complexId || null;
 
@@ -133,11 +142,13 @@ export default function AdminReservasScreen({ route }) {
   const [form, setForm] = useState({ email: '', nombre: '', telefono: '' });
   const [touched, setTouched] = useState({ email: false, nombre: false, telefono: false });
 
+  const [horarios, setHorarios] = useState([]); // ← NUEVO: horarios desde Firestore
   const [ocupadosMap, setOcupadosMap] = useState({});
   const listenersRef = useRef([]);
 
   const formOK = emailOk(form.email) && form.nombre.trim().length >= 2 && phoneOk(form.telefono);
 
+  // Resuelve complexId desde el usuario admin si no vino por params
   useEffect(() => {
     if (complexId) return;
     let alive = true;
@@ -149,32 +160,46 @@ export default function AdminReservasScreen({ route }) {
         setResolving(false);
       }
     })();
-    return () => {
-      alive = false;
-    };
+    return () => { alive = false; };
   }, [complexId]);
 
+  // Suscripción al doc del complejo (para tener horariosBase en vivo)
   useEffect(() => {
     if (!complexId) return;
-    let alive = true;
-    (async () => {
-      const snap = await getDoc(doc(db, 'complejos', complexId));
-      if (alive) setComplejo(snap.exists() ? { id: snap.id, ...snap.data() } : null);
-    })();
-    return () => {
-      alive = false;
-    };
-  }, [complexId]);
+    const ref = doc(db, 'complejos', complexId);
+    const unsub = onSnapshot(ref, (snap) => {
+      if (!snap.exists()) {
+        setComplejo(null);
+        setHorarios([]);
+        return;
+      }
+      const data = { id: snap.id, ...snap.data() };
+      setComplejo(data);
 
+      const base = data?.horariosBase || {};
+      const key = String(tipo);
+      const lista = normalizeHorariosLista(base[key]);
+
+      // orden ascendente por hora (por si vienen desordenados)
+      const sorted = [...lista].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+      setHorarios(sorted);
+    });
+
+    return () => unsub();
+  }, [complexId, tipo]);
+
+  // listeners de cupos por CADA hora disponible (desde Firestore)
   useEffect(() => {
     // limpiar listeners previos
-    listenersRef.current.forEach((u) => {
-      try { u(); } catch {}
-    });
+    listenersRef.current.forEach((u) => { try { u(); } catch {} });
     listenersRef.current = [];
 
-    if (!complexId) return;
-    HORAS.forEach((h) => {
+    if (!complexId || horarios.length === 0) return;
+
+    // Reinicio ocupadosMap para horas actuales
+    setOcupadosMap({});
+
+    horarios.forEach((h) => {
       const { unsubscribe } = listenCupos({
         complejoId: complexId,
         fecha: fechaISO,
@@ -187,12 +212,10 @@ export default function AdminReservasScreen({ route }) {
     });
 
     return () => {
-      listenersRef.current.forEach((u) => {
-        try { u(); } catch {}
-      });
+      listenersRef.current.forEach((u) => { try { u(); } catch {} });
       listenersRef.current = [];
     };
-  }, [complexId, fechaISO, tipo]);
+  }, [complexId, fechaISO, tipo, horarios]);
 
   const capacidadTipo = useMemo(() => {
     if (!complejo || !complejo.canchas) return 0;
@@ -312,33 +335,42 @@ export default function AdminReservasScreen({ route }) {
         Capacidad cancha de {tipo}: {capacidadTipo} disponibles
       </Text>
 
-      <FlatList
-        data={HORAS}
-        keyExtractor={(h) => h}
-        ItemSeparatorComponent={() => <View style={{ height: 10 }} />}
-        renderItem={({ item: hora }) => {
-          const disp = disponibles(hora);
-          const enabled = canCreateAt(hora);
-          return (
-            <View style={s.rowSlot}>
-              <Text style={s.hora}>{hora}</Text>
-              <View style={s.badgeFree}>
-                <Text style={s.badgeFreeTxt}>
-                  {disp > 0 ? `Libre (${disp})` : 'Completo'}
-                </Text>
+      {/* Lista dinámica de horarios desde Firestore */}
+      {horarios.length === 0 ? (
+        <View style={[s.center, { paddingVertical: 16 }]}>
+          <Text style={s.muted}>
+            No hay horarios configurados para cancha {tipo}.
+          </Text>
+        </View>
+      ) : (
+        <FlatList
+          data={horarios}
+          keyExtractor={(h) => h}
+          ItemSeparatorComponent={() => <View style={{ height: 10 }} />}
+          renderItem={({ item: hora }) => {
+            const disp = disponibles(hora);
+            const enabled = canCreateAt(hora);
+            return (
+              <View style={s.rowSlot}>
+                <Text style={s.hora}>{hora}</Text>
+                <View style={s.badgeFree}>
+                  <Text style={s.badgeFreeTxt}>
+                    {disp > 0 ? `Libre (${disp})` : 'Completo'}
+                  </Text>
+                </View>
+                <TouchableOpacity
+                  disabled={!enabled}
+                  onPress={() => onCreate(hora)}
+                  style={[s.btnCreate, !enabled && s.btnCreateDisabled]}
+                >
+                  <Text style={s.btnCreateTxt}>+ Crear</Text>
+                </TouchableOpacity>
               </View>
-              <TouchableOpacity
-                disabled={!enabled}
-                onPress={() => onCreate(hora)}
-                style={[s.btnCreate, !enabled && s.btnCreateDisabled]}
-              >
-                <Text style={s.btnCreateTxt}>+ Crear</Text>
-              </TouchableOpacity>
-            </View>
-          );
-        }}
-        contentContainerStyle={{ paddingVertical: 8 }}
-      />
+            );
+          }}
+          contentContainerStyle={{ paddingVertical: 8 }}
+        />
+      )}
 
       {!formOK && (
         <Text style={{ marginTop: 10, color: '#b00', fontWeight: '700', paddingBottom: 35 }}>

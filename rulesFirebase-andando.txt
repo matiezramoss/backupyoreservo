@@ -1,0 +1,184 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ---------- Helpers ----------
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function userDoc(uid) {
+      return get(/databases/$(database)/documents/users/$(uid));
+    }
+
+    function me() {
+      return isSignedIn() ? userDoc(request.auth.uid).data : {};
+    }
+
+    // Superuser de la app (vos)
+    function isOwner() {
+      return me().isOwner == true;
+    }
+
+    // Admin "global" (si lo usás; opcional)
+    function isAdmin() {
+      return me().isAdmin == true;
+    }
+
+    // Admin de un complejo: por users.adminOf[] o complejos.adminUids[]
+    function isAdminOf(complexId) {
+      return (
+        (me().adminOf is list && me().adminOf.hasAny([complexId]))
+        ||
+        (
+          get(/databases/$(database)/documents/complejos/$(complexId)).data.adminUids is list
+          && get(/databases/$(database)/documents/complejos/$(complexId)).data.adminUids.hasAny([request.auth.uid])
+        )
+      );
+    }
+
+    // Validaciones de reserva
+    function isValidTipo(t) {
+      return t is int && t in [5, 6, 7, 11];
+    }
+
+    // key = "YYYY-MM-DD|tipo|HH:MM"
+    function isValidKey(k) {
+      return k is string
+        && k.matches('^\\d{4}-\\d{2}-\\d{2}\\|(5|6|7|11)\\|\\d{2}:\\d{2}$');
+    }
+
+    function isValidOptionalPrice() {
+      return !('price' in request.resource.data)
+        || (request.resource.data.price is number || request.resource.data.price is string);
+    }
+
+    // ---------- USERS ----------
+    match /users/{uid} {
+      // Crear:
+      // - Owner puede crear/sembrar cualquier user (incluyendo flags)
+      // - El usuario común puede crearse a sí mismo, sin elevar privilegios
+      allow create: if isSignedIn() && (
+        isOwner()
+        ||
+        (
+          request.auth.uid == uid
+          && ( !('isAdmin' in request.resource.data) || request.resource.data.isAdmin == false )
+          && ( !('isOwner' in request.resource.data) || request.resource.data.isOwner == false )
+        )
+      );
+
+      // Leer: el propio user, o owner/admin global (útil para soporte)
+      allow read: if isSignedIn()
+        && (request.auth.uid == uid || isOwner() || isAdmin());
+
+      // Actualizar:
+      // - Owner puede actualizar cualquier user (incluyendo flags)
+      // - El usuario común solo si NO toca flags de privilegio
+      allow update: if isSignedIn() && (
+        isOwner()
+        ||
+        (
+          request.auth.uid == uid
+          && request.resource.data.isAdmin == resource.data.isAdmin
+          && request.resource.data.isOwner == resource.data.isOwner
+        )
+      );
+
+      // Borrar: el propio user o owner
+      allow delete: if isSignedIn()
+        && (request.auth.uid == uid || isOwner());
+    }
+
+    // ---------- COMPLEJOS ----------
+    match /complejos/{complexId} {
+      // Lectura de complejos: requiere login
+      allow read: if isSignedIn();
+
+      // Escrituras: Owner full control
+      allow create, update, delete: if isOwner();
+
+      // ----- SUBCOLECCIÓN: RESERVAS -----
+      match /reservas/{reservaId} {
+        // Leer reservas (para contar disponibilidad): cualquier usuario logueado
+        allow read: if isSignedIn();
+
+        // Crear reservas:
+        //  A) Usuario normal → 'pending' para sí mismo (checkout)
+        //  B) Admin del complejo / Owner / Admin global → 'pending' o 'confirmada'
+        //     Puede crear para terceros (presencial), debe indicar channel/createdBy.
+        allow create: if isSignedIn()
+          && request.resource.data.keys().hasAll([
+            'key','fecha','tipo','hora','userId','estado',
+            'createdAt','createdBy','channel'
+          ])
+          && isValidKey(request.resource.data.key)
+          && request.resource.data.fecha is string
+          && request.resource.data.hora  is string
+          && isValidTipo(request.resource.data.tipo)
+          && request.resource.data.userId is string
+          && isValidOptionalPrice()
+          && (
+            // A) usuario normal
+            (
+              request.resource.data.userId == request.auth.uid
+              && request.resource.data.estado == 'pending'
+            )
+            ||
+            // B) owner / admin global / admin del complejo
+            (
+              (isOwner() || isAdmin() || isAdminOf(complexId))
+              && request.resource.data.estado in ['pending','confirmada']
+              && request.resource.data.createdBy == request.auth.uid
+              && request.resource.data.channel in ['admin','online','webhook']
+            )
+          );
+
+        // Actualizar / Borrar reservas:
+        // - Permitido para Owner / Admin global / Admin del complejo
+        // - (Usuarios normales no pueden modificar ni borrar reservas)
+        allow update, delete: if isSignedIn()
+          && (isOwner() || isAdmin() || isAdminOf(complexId));
+      }
+    }
+
+    // ---------- NEWS (torneos / noticias) ----------
+    match /news/{newsId} {
+      // Lectura pública
+      allow read: if true;
+
+      // CRUD solo Owner o Admin global
+      allow create, update, delete: if isSignedIn() && (isOwner() || isAdmin());
+    }
+
+    // ---------- (AGREGADO MÍNIMO) RESERVAS en colección raíz ----------
+    // Permite SOLO la cancelación por Owner/Admin global/Admin del complejo de ESA reserva.
+    // No cambia nada más del comportamiento existente.
+    match /reservas/{reservaId} {
+      // lectura estándar (ajustá si querés)
+      allow read: if isSignedIn();
+
+      // SOLO cancelar: estado -> 'cancelada' (+ cancelledAt, cancelledBy)
+      allow update: if isSignedIn()
+        && (
+          isOwner()
+          || isAdmin()
+          || (
+            // si viene el complejoId en el nuevo recurso, validar admin del complejo
+            (request.resource.data.complejoId is string && isAdminOf(request.resource.data.complejoId))
+            // o, si no viene en el request, tomarlo del recurso actual
+            || (resource.data.complejoId is string && isAdminOf(resource.data.complejoId))
+          )
+        )
+        && request.resource.data.estado == 'cancelada'
+        && request.resource.data.diff(resource.data).changedKeys().hasOnly(['estado','cancelledAt','cancelledBy']);
+    }
+
+    // ---------- CATCH-ALL SOLO PARA OWNER ----------
+    // Permite que el owner use el "Collection path" libre del Owner Studio.
+    // No afecta a otros usuarios.
+    match /{path=**} {
+      allow read, create, update, delete: if isOwner();
+    }
+  }
+}
