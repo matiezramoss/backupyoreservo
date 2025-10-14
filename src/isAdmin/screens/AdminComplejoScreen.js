@@ -1,7 +1,7 @@
 // src/isAdmin/screens/AdminComplejoScreen.js
-import React, { useEffect, useState } from 'react';
-import { View, Text, StyleSheet, ActivityIndicator, ScrollView, Alert } from 'react-native';
 import { useRoute } from '@react-navigation/native';
+import { useEffect, useState } from 'react';
+import { ActivityIndicator, Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { findMyAdminComplejoId, subscribeComplejoById } from '../../services/adminScope';
 
 export default function AdminComplejoScreen() {
@@ -31,12 +31,8 @@ export default function AdminComplejoScreen() {
         <Text style={s.text}>{cx.address || '—'}</Text>
         <Text style={s.label}>Teléfono</Text>
         <Text style={s.text}>{cx.phone || '—'}</Text>
-        <Text style={s.label}>Tipos</Text>
+        <Text style={s.label}>Canchas de: </Text>
         <Text style={s.text}>{Array.isArray(cx.tipos) ? cx.tipos.join(', ') : '—'}</Text>
-        <Text style={s.label}>Canchas</Text>
-        <Text style={s.text}>{cx.canchas ? JSON.stringify(cx.canchas) : '—'}</Text>
-        <Text style={s.label}>Horarios base</Text>
-        <Text style={s.text}>{cx.horariosBase ? JSON.stringify(cx.horariosBase) : '—'}</Text>
       </View>
     </ScrollView>
   );

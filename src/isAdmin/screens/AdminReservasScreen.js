@@ -298,16 +298,7 @@ export default function AdminReservasScreen({ route }) {
 
       {/* Inputs requeridos */}
       <View style={{ gap: 6, marginTop: 12, marginBottom: 8 }}>
-        <TextInput
-          style={[s.input, emailErr && s.inputErr]}
-          placeholder="Email del jugador*"
-          value={form.email}
-          onBlur={() => setTouched((p) => ({ ...p, email: true }))}
-          onChangeText={(v) => setForm((p) => ({ ...p, email: v }))}
-          autoCapitalize="none"
-          keyboardType="email-address"
-        />
-        {emailErr && <Text style={s.errMsg}>Ingresá un email válido</Text>}
+        
 
         <TextInput
           style={[s.input, nombreErr && s.inputErr]}
@@ -373,8 +364,8 @@ export default function AdminReservasScreen({ route }) {
       )}
 
       {!formOK && (
-        <Text style={{ marginTop: 10, color: '#b00', fontWeight: '700', paddingBottom: 35 }}>
-          Completá email, nombre y teléfono para habilitar la creación.
+        <Text style={{ marginTop: 10, color: '#b00', fontWeight: '700', paddingBottom: 45 }}>
+          Completá nombre y teléfono para habilitar la creación.
         </Text>
       )}
     </View>

@@ -3,7 +3,6 @@ import * as WebBrowser from 'expo-web-browser';
 import { useMemo, useState } from 'react';
 import { ActivityIndicator, Alert, StyleSheet, Text, View } from 'react-native';
 import { useAuth } from '../../context/AuthProvider';
-import { computeReminderDate, scheduleReservationReminder } from '../../services/localNotifications';
 import { MP_BASE_URL } from '../../services/mp';
 
 function formatFecha(fechaStr) {
@@ -71,23 +70,25 @@ export default function CheckoutScreen({ route, navigation }) {
       const url = pref?.init_point || pref?.sandbox_init_point;
       if (!url) throw new Error('MP no devolvió URL de checkout.');
 
-      await WebBrowser.openBrowserAsync(url, {
+      // Abre el checkout y espera a que el usuario cierre/vuelva
+      const result = await WebBrowser.openBrowserAsync(url, {
         dismissButtonStyle: 'done',
         presentationStyle: 'pageSheet',
       });
 
-      // ⚠️ La confirmación real la hace tu backend por webhook.
-      // A nivel UX, lo mandamos a "ReservaConfirmada" y agendamos recordatorio local.
-      const reserva = { complejoId, name, address, fecha, hora, tipo, price: fullPrice };
-      const when = computeReminderDate(fecha, hora, 120);
-      await scheduleReservationReminder({
-        title: '¡Tu reserva está confirmada!',
-        body: `Te esperamos el ${fecha} a las ${hora} hs en ${name}`,
-        when,
-      });
-      navigation.replace('ReservaConfirmada', { reserva });
+      // 👉 No asumimos aprobado. Decidimos navegación según cómo se cerró el webview:
+      // - cancel/dismiss => el usuario salió/abandonó => PagoNoCompletado
+      // - cualquier otro caso => vamos a PagoEstado (la confirmación real llega por webhook)
+      const t = String(result?.type || '').toLowerCase();
+      if (t === 'cancel' || t === 'dismiss' || t === 'opened') {
+  navigation.replace('PagoNoCompletado');
+} else {
+  // Cualquier otro caso, esperamos confirmación real
+  navigation.replace('PagoEstado');
+}
 
     } catch (e) {
+      // En error de creación de preferencia o apertura, informamos y nos quedamos en esta screen
       Alert.alert('Pago', String(e?.message || e));
     } finally {
       setBusy(false);
@@ -111,11 +112,14 @@ export default function CheckoutScreen({ route, navigation }) {
         <View style={{ marginTop: 14 }}>
           <Text style={styles.seccion}>Opciones de pago</Text>
           <Text style={styles.subtle}>
-            Podés pagar solo la <Text style={{ fontWeight: '800' }}>seña {señaPctDefault}%</Text> ahora
-            y el resto en el complejo, o pagar el <Text style={{ fontWeight: '800' }}>total</Text> ahora.
+            Podés pagar solo la <Text style={{ fontWeight: '800' }}>seña del {señaPctDefault}%</Text> ahora
+            y el resto en el complejo, o pagar el <Text style={{ fontWeight: '800' }}>total</Text> ya.
           </Text>
           <Text style={[styles.subtle, { marginTop: 4 }]}>
-            Seña estimada: <Text style={{ fontWeight: '800' }}>{toPriceLabel(señaMonto)}</Text>
+            Seña estimada: <Text style={{ fontWeight: '800' }}>{toPriceLabel(señaMonto)}</Text>.
+          </Text>
+          <Text style={[styles.subtle, { marginTop: 4 }]}>
+            Pueden generarse comisiones con un máximo de <Text style={{ fontWeight: '800' }}>AR$1000</Text> sobre el pago <Text style={{ fontWeight: '800' }}>total</Text> o <Text style={{ fontWeight: '800' }}>seña</Text>.
           </Text>
         </View>
       )}

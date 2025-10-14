@@ -1,11 +1,11 @@
 {
   "expo": {
-    "name": "rn-firebase-auth",
-    "slug": "rn-firebase-auth",
+    "name": "YoReservo",
+    "slug": "yoreservo",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
-    "scheme": "rnfirebaseauth",
+    "scheme": "yoreservo",
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
 

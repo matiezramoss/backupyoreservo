@@ -171,7 +171,7 @@ function ReservaItem({ it, onCancel }) {
   const dm = `${dd}/${mm}`;
   const hora = normalizeHora(it.hora);
   const tipo = it.tipo;
-  const nombre = it.fullName || it.nombre || it.displayName || 'Sin nombre';
+  const nombre = it.fullName || it.nombre || it.displayName || it.clienteNombre || 'Sin nombre';
   const tel = it.telefono || it.phone || '';
   const estado = (it.estado || '').toUpperCase();
 
