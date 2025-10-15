@@ -75,8 +75,7 @@ function WeekPager({ valueISO, onChange }) {
   useEffect(() => {
     const idx = weeks.findIndex((w) => w.some((d) => d.iso === valueISO));
     if (idx >= 0 && idx !== page) setPage(idx);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [valueISO]);
+  }, [valueISO]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const goPrev = () => setPage((p) => Math.max(0, p - 1));
   const goNext = () => setPage((p) => Math.min(weeks.length - 1, p + 1));
@@ -142,11 +141,12 @@ export default function AdminReservasScreen({ route }) {
   const [form, setForm] = useState({ email: '', nombre: '', telefono: '' });
   const [touched, setTouched] = useState({ email: false, nombre: false, telefono: false });
 
-  const [horarios, setHorarios] = useState([]); // ← NUEVO: horarios desde Firestore
+  const [horarios, setHorarios] = useState([]); // ← horarios desde Firestore
   const [ocupadosMap, setOcupadosMap] = useState({});
   const listenersRef = useRef([]);
 
-  const formOK = emailOk(form.email) && form.nombre.trim().length >= 2 && phoneOk(form.telefono);
+  // ✅ Ahora NO requiere email
+  const formOK = form.nombre.trim().length >= 2 && phoneOk(form.telefono);
 
   // Resuelve complexId desde el usuario admin si no vino por params
   useEffect(() => {
@@ -232,7 +232,7 @@ export default function AdminReservasScreen({ route }) {
       if (!complexId) throw new Error('Falta complejo');
       if (!formOK) {
         setTouched({ email: true, nombre: true, telefono: true });
-        Alert.alert('Datos incompletos', 'Completá email, nombre y teléfono.');
+        Alert.alert('Datos incompletos', 'Completá nombre y teléfono.');
         return;
       }
       if (!canCreateAt(hora)) {
@@ -274,7 +274,7 @@ export default function AdminReservasScreen({ route }) {
       </View>
     );
 
-  const emailErr = touched.email && !emailOk(form.email);
+  const emailErr = touched.email && !emailOk(form.email); // (queda inofensivo)
   const nombreErr = touched.nombre && form.nombre.trim().length < 2;
   const telErr = touched.telefono && !phoneOk(form.telefono);
 
@@ -298,7 +298,7 @@ export default function AdminReservasScreen({ route }) {
 
       {/* Inputs requeridos */}
       <View style={{ gap: 6, marginTop: 12, marginBottom: 8 }}>
-        
+        {/* Email removido como requisito (se puede reponer si querés, pero no bloquea) */}
 
         <TextInput
           style={[s.input, nombreErr && s.inputErr]}

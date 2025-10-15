@@ -227,5 +227,5 @@ const s = StyleSheet.create({
   btnCancel: { paddingHorizontal: 12, paddingVertical: 8, borderRadius: 10, borderWidth: 1, borderColor: '#f1c', backgroundColor: '#fee' },
   btnCancelTxt: { color: '#b00', fontWeight: '800' },
 
-  tip: { textAlign: 'center', marginTop: 8, color: '#666' },
+  tip: { textAlign: 'center', marginBottom: 50, color: '#666' },
 });

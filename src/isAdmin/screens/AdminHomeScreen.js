@@ -265,7 +265,7 @@ function ReservaCard({ item, onCancel }) {
   const dm = `${dd}/${mm}`;
   const hora = normalizeHora(item.hora);
   const tipo = item.tipo;
-  const nombre = item.fullName || item.nombre || item.displayName || item.clienteNombre || 'Sin nombre';
+  const nombre = item.fullname || item.nombre || item.displayName || item.clienteNombre || 'Sin nombre';
   const tel = item.telefono || item.phone || '';
   const estado = (item.estado || '').toUpperCase();
 
@@ -330,7 +330,7 @@ const s = StyleSheet.create({
   fab: {
     position: 'absolute',
     right: 16,
-    bottom: 50,
+    bottom: 60,
     backgroundColor: ACCENT,
     paddingHorizontal: 18,
     paddingVertical: 12,
