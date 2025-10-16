@@ -1,4 +1,5 @@
 // src/isAdmin/hooks/useRegisterAdminPush.js
+import Constants from 'expo-constants';
 import * as Notifications from 'expo-notifications';
 import { doc, getDoc, setDoc, updateDoc } from 'firebase/firestore';
 import { useEffect } from 'react';
@@ -22,6 +23,12 @@ export default function useRegisterAdminPush() {
 
     (async () => {
       try {
+        // ⚠️ Expo Go (Android) ya no soporta push remotas desde SDK 53.
+        // Salimos silenciosamente para evitar el error rojo en desarrollo.
+        const isExpoGoAndroid =
+          Platform.OS === 'android' && Constants.appOwnership === 'expo';
+        if (isExpoGoAndroid) return;
+
         await ensureAndroidChannel();
 
         const { status: existingStatus } = await Notifications.getPermissionsAsync();
@@ -32,10 +39,9 @@ export default function useRegisterAdminPush() {
         }
         if (finalStatus !== 'granted') return;
 
-        // Necesita dev build / build real (no Expo Go)
+        // Necesita dev build / build real (no Expo Go Android)
         const tokenResponse = await Notifications.getExpoPushTokenAsync();
-        const expoPushToken = tokenResponse.data;
-
+        const expoPushToken = tokenResponse?.data;
         const u = auth.currentUser;
         if (!u || !expoPushToken) return;
 
@@ -54,6 +60,8 @@ export default function useRegisterAdminPush() {
       }
     })();
 
-    return () => { alive = false; };
+    return () => {
+      alive = false;
+    };
   }, []);
 }
