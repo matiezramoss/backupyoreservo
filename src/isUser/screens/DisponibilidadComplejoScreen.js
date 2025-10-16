@@ -13,7 +13,17 @@ import {
 import { db } from '../../services/firebase';
 import { contarReservas } from '../../services/reservas';
 
-const TIPO_OPCIONES = [5, 6, 7, 11];
+// 🔹 Fallback global por TIPO (si el complejo NO tiene horarios para ese tipo)
+const DEFAULT_GLOBAL_HOURS_BY_TIPO = {
+  5: ['17:00','18:00','19:00','20:00','21:00','22:00','23:00'],
+  6: ['17:00','18:00','19:00','20:00','21:00','22:00','23:00'],
+  7: ['17:00','18:00','19:00','20:00','21:00','22:00','23:00'],
+  8: ['18:00','19:00','20:00','21:00','22:00','23:00'],
+  9: ['18:00','19:00','20:00','21:00','22:00','23:00'],
+  10:['18:00','19:00','20:00','21:00','22:00','23:00'],
+  11:['18:00','19:00','20:00','21:00','22:00','23:00'],
+};
+
 const MONTHS_ES = ['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
 const DAYS_ES   = ['Domingo','Lunes','Martes','Miércoles','Jueves','Viernes','Sábado'];
 
@@ -50,10 +60,19 @@ function getNextDays(n = 14) {
   return arr;
 }
 
-const uniqSorted = (arr) =>
-  Array.from(new Set(arr)).sort((a, b) => {
-    const [ha, ma = 0] = a.split(':').map(Number);
-    const [hb, mb = 0] = b.split(':').map(Number);
+const normHHMM = (v) => {
+  if (typeof v !== 'string') return v;
+  const m = v.trim().match(/^(\d{1,2}):(\d{2})$/);
+  if (!m) return v.trim();
+  const hh = pad2(Number(m[1]));
+  const mm = m[2];
+  return `${hh}:${mm}`;
+};
+
+const uniqSortedHHMM = (arr) =>
+  Array.from(new Set((arr || []).map(normHHMM))).sort((a, b) => {
+    const [ha, ma = 0] = String(a).split(':').map(Number);
+    const [hb, mb = 0] = String(b).split(':').map(Number);
     return ha === hb ? ma - mb : ha - hb;
   });
 
@@ -99,6 +118,54 @@ function DayItem({ item, selected, onPress }) {
   );
 }
 
+/* ---------- Helpers solo-del-complejo ---------- */
+// Tipos declarados por el complejo (canchas>0, horariosBase[key], o tipos[])
+const extractTiposFromComplejo = (c) => {
+  const s = new Set();
+
+  if (c?.canchas && typeof c.canchas === 'object') {
+    Object.entries(c.canchas).forEach(([k, v]) => {
+      const t = Number(k);
+      if (Number.isFinite(t) && Number(v) > 0) s.add(t);
+    });
+  }
+
+  if (c?.horariosBase && typeof c.horariosBase === 'object') {
+    Object.entries(c.horariosBase).forEach(([k, arr]) => {
+      const t = Number(k);
+      if (Number.isFinite(t) && Array.isArray(arr) && arr.length > 0) s.add(t);
+    });
+  }
+
+  if (Array.isArray(c?.tipos)) {
+    c.tipos.forEach((t0) => {
+      const t = Number(t0);
+      if (Number.isFinite(t)) s.add(t);
+    });
+  }
+
+  return Array.from(s).sort((a, b) => a - b);
+};
+
+// Horarios para un tipo: SOLO del complejo (o fallback por tipo; o genérico)
+function horasParaTipo({ complejo, tipo }) {
+  const tKey = String(tipo);
+
+  // 1) propios del complejo
+  const delComplejo = Array.isArray(complejo?.horariosBase?.[tKey])
+    ? complejo.horariosBase[tKey]
+    : null;
+  if (delComplejo && delComplejo.length) return delComplejo;
+
+  // 2) fallback por tipo
+  const defTipo = DEFAULT_GLOBAL_HOURS_BY_TIPO?.[tipo];
+  if (Array.isArray(defTipo) && defTipo.length) return defTipo;
+
+  // 3) fallback genérico
+  return ['08:00','09:00','10:00','11:00','12:00','13:00','14:00','15:00','16:00','17:00','18:00','19:00','20:00','21:00','22:00','23:00'];
+}
+/* ----------------------------------------------- */
+
 export default function DisponibilidadComplejoScreen() {
   const route = useRoute();
   const navigation = useNavigation();
@@ -107,6 +174,9 @@ export default function DisponibilidadComplejoScreen() {
   const [complejo, setComplejo] = useState(null);
   const [loadingComplejo, setLoadingComplejo] = useState(true);
   const [err, setErr] = useState(null);
+
+  // 🔹 TIPOS dinámicos SOLO del complejo
+  const [tiposOpciones, setTiposOpciones] = useState([]);
 
   const [tipo, setTipo]   = useState(null);
   const [fecha, setFecha] = useState(todayStr());
@@ -124,7 +194,7 @@ export default function DisponibilidadComplejoScreen() {
     navigation.setOptions({ title: 'Disponibilidad' });
   }, [navigation]);
 
-  // Cargar el complejo
+  // 🔹 Cargar el complejo actual
   useEffect(() => {
     let alive = true;
     (async () => {
@@ -133,7 +203,13 @@ export default function DisponibilidadComplejoScreen() {
         const ref = doc(db, 'complejos', String(complejoId));
         const snap = await getDoc(ref);
         if (!alive) return;
-        setComplejo(snap.exists() ? { id: snap.id, ...snap.data() } : null);
+        const c = snap.exists() ? { id: snap.id, ...snap.data() } : null;
+        setComplejo(c);
+        // tipos del propio complejo
+        const tipos = c ? extractTiposFromComplejo(c) : [];
+        setTiposOpciones(tipos);
+        // si el tipo seleccionado NO está, lo reseteamos
+        setTipo((prev) => (tipos.includes(prev) ? prev : null));
       } catch (e) {
         if (!alive) return;
         setErr(e);
@@ -145,21 +221,18 @@ export default function DisponibilidadComplejoScreen() {
     return () => { alive = false; };
   }, [complejoId]);
 
-  // Horarios por tipo (sólo de este complejo)
+  // 🔹 Horarios por tipo (solo del complejo; con fallback por tipo/genérico)
   useEffect(() => {
     if (!tipo || !complejo) { setHorasOpciones([]); setHora(''); return; }
-    const hb = complejo?.horariosBase?.[String(tipo)];
-    const list = Array.isArray(hb) && hb.length
-      ? hb
-      : ['08:00','09:00','10:00','11:00','12:00','13:00','14:00','15:00','16:00','17:00','18:00','19:00','20:00','21:00','22:00','23:00'];
-    const ordered = uniqSorted(list);
+    const list = horasParaTipo({ complejo, tipo });
+    const ordered = uniqSortedHHMM(list);
     setHorasOpciones(ordered);
-    if (hora && !ordered.includes(hora)) setHora('');
+    if (hora && !ordered.includes(normHHMM(hora))) setHora('');
   }, [tipo, complejo]);
 
   const puedeBuscar = useMemo(() => !!tipo && !!fecha && !!hora && !!complejo?.id, [tipo, fecha, hora, complejo]);
 
-  // Calcular disponibilidad del único complejo
+  // 🔹 Calcular disponibilidad del complejo actual
   useEffect(() => {
     let cancelled = false;
     (async () => {
@@ -224,7 +297,7 @@ export default function DisponibilidadComplejoScreen() {
 
       <Text style={styles.label}>Tipo de cancha</Text>
       <View style={styles.row}>
-        {TIPO_OPCIONES.map((t) => {
+        {tiposOpciones.map((t) => {
           const active = tipo === t;
           return (
             <TouchableOpacity
@@ -362,7 +435,7 @@ export default function DisponibilidadComplejoScreen() {
 const styles = StyleSheet.create({
   title: { fontSize: 20, fontWeight: '800', marginBottom: 4 },
   label: { fontWeight: '600', marginBottom: 8 },
-  row: { flexDirection: 'row', gap: 8, marginBottom: 12 },
+  row: { flexDirection: 'row', gap: 8, marginBottom: 12, flexWrap: 'wrap' },
 
   chip: {
     paddingHorizontal: 12, paddingVertical: 8,

@@ -1,4 +1,3 @@
-
 // src/isAdmin/AdminNavigator.js
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 
@@ -7,6 +6,10 @@ import AdminComplejoScreen from './screens/AdminComplejoScreen';
 import AdminHomeScreen from './screens/AdminHomeScreen';
 import AdminReservasListaScreen from './screens/AdminReservasListaScreen';
 import AdminReservasScreen from './screens/AdminReservasScreen';
+
+// 🔹 NUEVAS SCREENS (LIQUIDACIONES ADMIN)
+import AdminLiquidacionDetailScreen from './screens/AdminLiquidacionDetailScreen';
+import AdminLiquidacionesByDayScreen from './screens/AdminLiquidacionesByDayScreen';
 
 const Stack = createNativeStackNavigator();
 
@@ -41,6 +44,18 @@ export default function AdminNavigator() {
         name="AdminComplejo"
         component={AdminComplejoScreen}
         options={{ title: 'Mi complejo' }}
+      />
+
+      {/* ✅ NUEVAS: LIQUIDACIONES ADMIN */}
+      <Stack.Screen
+        name="AdminLiquidacionesByDay"
+        component={AdminLiquidacionesByDayScreen}
+        options={{ title: 'Liquidaciones (Admin)' }}
+      />
+      <Stack.Screen
+        name="AdminLiquidacionDetail"
+        component={AdminLiquidacionDetailScreen}
+        options={{ title: 'Detalle del día' }}
       />
     </Stack.Navigator>
   );

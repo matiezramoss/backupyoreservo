@@ -1,4 +1,3 @@
-
 // src/isAdmin/components/AdminMenu.js
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useNavigation } from '@react-navigation/native';
@@ -24,17 +23,18 @@ export default function AdminMenu() {
   const [complexName, setComplexName] = useState('');
   const email = auth.currentUser?.email || '';
 
-  // Resolver complejo y nombre para mostrar en el encabezado del menú
   useEffect(() => {
     let alive = true;
     (async () => {
-      const id = await findMyAdminComplejoId();
-      if (!alive) return;
-      setComplexId(id || null);
-      if (id) {
-        const snap = await getDoc(doc(db, 'complejos', id));
-        if (alive) setComplexName(snap.exists() ? (snap.data().name || '') : '');
-      }
+      try {
+        const id = await findMyAdminComplejoId();
+        if (!alive) return;
+        setComplexId(id || null);
+        if (id) {
+          const snap = await getDoc(doc(db, 'complejos', id));
+          if (alive) setComplexName(snap.exists() ? (snap.data().name || snap.data().nombre || '') : '');
+        }
+      } catch {}
     })();
     return () => { alive = false; };
   }, []);
@@ -74,6 +74,13 @@ export default function AdminMenu() {
     navigation.navigate('AdminComplejo', { complexId: id });
   };
 
+  // ✅ NUEVO: Liquidaciones (Admin)
+  const goLiquidaciones = async () => {
+    setOpen(false);
+    const id = await ensureComplexId(); if (!id) return;
+    navigation.navigate('AdminLiquidacionesByDay', { complexId: id });
+  };
+
   const onLogout = async () => {
     try {
       setOpen(false);
@@ -86,19 +93,16 @@ export default function AdminMenu() {
 
   return (
     <>
-      {/* Botón del header */}
       <TouchableOpacity onPress={() => setOpen(true)} style={{ paddingHorizontal: 12 }}>
         <Ionicons name="menu-outline" size={22} color="#111" />
       </TouchableOpacity>
 
-      {/* Modal */}
       <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
         <TouchableWithoutFeedback onPress={() => setOpen(false)}>
           <View style={s.backdrop} />
         </TouchableWithoutFeedback>
 
         <View style={s.panel}>
-          {/* Encabezado con info del admin */}
           <View style={s.headerInfo}>
             <Ionicons name="football-outline" size={20} color="#2aa26d" />
             <View style={{ flex: 1 }}>
@@ -111,11 +115,12 @@ export default function AdminMenu() {
 
           <View style={s.divider} />
 
-          {/* Acciones */}
           <Item icon="today-outline" label="Reservas de hoy" onPress={goHoy} />
           <Item icon="calendar-outline" label="Próximas reservas" onPress={goProximas} />
           <Item icon="add-circle-outline" label="Crear reserva" onPress={goCrear} />
           <Item icon="business-outline" label="Mi complejo" onPress={goComplejo} />
+          {/* ✅ NUEVO */}
+          <Item icon="cash-outline" label="Liquidaciones" onPress={goLiquidaciones} />
 
           <View style={s.divider} />
 

@@ -110,7 +110,8 @@ export default function OwnerLiquidacionesSelectScreen({ navigation }) {
             <TouchableOpacity
               style={s.card}
               activeOpacity={0.8}
-              onPress={() => navigation.navigate('OwnerLiquidaciones', { complexId: item.id })}
+              // 👇 único cambio: navega al listado por día
+              onPress={() => navigation.navigate('OwnerLiquidacionesListByDay', { complexId: item.id })}
             >
               <Text style={s.name}>{nombre}</Text>
               <Text style={s.sub}>ID: {String(item.id)}</Text>

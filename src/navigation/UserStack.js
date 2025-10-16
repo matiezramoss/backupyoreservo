@@ -4,6 +4,7 @@ import { createNativeStackNavigator } from '@react-navigation/native-stack';
 // Tabs y pantallas de usuario
 import OwnerPanelScreen from '../isOwner/OwnerPanelScreen';
 import OwnerStudioScreen from '../isOwner/OwnerStudioScreen';
+import OwnerLiquidacionesListByDay from '../isOwner/screens/OwnerLiquidacionesListByDay';
 import OwnerLiquidacionesSelectScreen from '../isOwner/screens/OwnerLiquidacionesSelectScreen';
 import CheckoutScreen from '../isUser/screens/CheckoutScreen';
 import ComplejoDetalleScreen from '../isUser/screens/ComplejoDetalleScreen';
@@ -25,7 +26,12 @@ import PagoNoCompletadoScreen from '../isUser/screens/PagoNoCompletadoScreen';
 import PagoRechazadoScreen from '../isUser/screens/PagoRechazadoScreen';
 
 // 🔹 NUEVA (OWNER) — Liquidaciones
+import OwnerLiquidacionDetailScreen from '../isOwner/screens/OwnerLiquidacionDetailScreen'; // ✅ NUEVA IMPORTACIÓN
 import OwnerLiquidacionesScreen from '../isOwner/screens/OwnerLiquidacionesScreen';
+
+// 🔹 NUEVAS (ADMIN) — Liquidaciones
+import AdminLiquidacionDetailScreen from '../isAdmin/screens/AdminLiquidacionDetailScreen';
+import AdminLiquidacionesByDayScreen from '../isAdmin/screens/AdminLiquidacionesByDayScreen.js';
 
 const Stack = createNativeStackNavigator();
 
@@ -135,6 +141,28 @@ export default function UserStack() {
         name="OwnerLiquidacionesSelect"
         component={OwnerLiquidacionesSelectScreen}
         options={{ title: 'Liquidaciones' }}
+      />
+      <Stack.Screen
+        name="OwnerLiquidacionesListByDay"
+        component={OwnerLiquidacionesListByDay}
+        options={{ title: 'Liquidaciones diarias' }}
+      />
+      <Stack.Screen
+        name="OwnerLiquidacionDetail"
+        component={OwnerLiquidacionDetailScreen}
+        options={{ title: 'Detalle del día' }} // ✅ NUEVA RUTA
+      />
+
+      {/* 🔹 ADMIN: Liquidaciones */}
+      <Stack.Screen
+        name="AdminLiquidacionesByDay"
+        component={AdminLiquidacionesByDayScreen}
+        options={{ title: 'Liquidaciones (Admin)' }}
+      />
+      <Stack.Screen
+        name="AdminLiquidacionDetail"
+        component={AdminLiquidacionDetailScreen}
+        options={{ title: 'Detalle del día' }}
       />
     </Stack.Navigator>
   );
