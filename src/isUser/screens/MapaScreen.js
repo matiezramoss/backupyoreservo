@@ -1,3 +1,4 @@
+///src/isUser/screens/MapaScreen.js
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as Location from 'expo-location';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -139,15 +140,20 @@ export default function MapaScreen() {
               key={c.id}
               coordinate={c.ll}
               onPress={() => onMarkerPress(c)}
-              anchor={{ x: 0.5, y: 0.5 }}
+              anchor={{ x: 0.5, y: 1 }}              // 🔴 ancla en la punta
               centerOffset={{ x: 0, y: 0 }}
-              // 🔧 en Android mantener updates para asegurar render del marker custom
               tracksViewChanges={Platform.OS === 'android'}
-              // para que quede “encima” de doodads del mapa
               zIndex={999}
             >
-              <View style={styles.pin}>
-                <Ionicons name="football-outline" size={22} color="#fff" />
+              {/* ✅ Tu pelotita + puntita para disimular el drift */}
+              <View style={styles.pinWrap}>
+                <View style={styles.pin}>
+                  <Ionicons name="football-outline" size={22} color="#fff" />
+                </View>
+                {/* aro/borde blanco de la puntita */}
+                <View style={styles.pinPointerBorder} />
+                {/* triángulo del color del pin */}
+                <View style={styles.pinPointer} />
               </View>
             </Marker>
           ))}
@@ -203,6 +209,13 @@ export default function MapaScreen() {
 }
 
 const styles = StyleSheet.create({
+  // 🔹 wrapper para poder “pegar” la puntita debajo de la pelotita
+  pinWrap: {
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+
+  // 🎯 tu estilo original de pelotita (sin cambios)
   pin: {
     width: 30,
     height: 30,
@@ -213,6 +226,35 @@ const styles = StyleSheet.create({
     borderWidth: 2,
     borderColor: '#fff',
   },
+
+  // ⚪️ aro/borde blanco de la puntita (queda detrás, un poquito más grande)
+  pinPointerBorder: {
+    position: 'absolute',
+    bottom: -8,               // levemente más abajo que la puntita
+    width: 0,
+    height: 0,
+    borderLeftWidth: 8.5,
+    borderRightWidth: 8.5,
+    borderTopWidth: 11,
+    borderLeftColor: 'transparent',
+    borderRightColor: 'transparent',
+    borderTopColor: '#fff',
+  },
+
+  // 🟢 puntita del color del pin
+  pinPointer: {
+    position: 'absolute',
+    bottom: -6,               // justo debajo del círculo
+    width: 0,
+    height: 0,
+    borderLeftWidth: 7,
+    borderRightWidth: 7,
+    borderTopWidth: 9,
+    borderLeftColor: 'transparent',
+    borderRightColor: 'transparent',
+    borderTopColor: '#0a7',
+  },
+
   cardContainer: {
     ...StyleSheet.absoluteFillObject,
     justifyContent: 'flex-end',
