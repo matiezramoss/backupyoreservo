@@ -244,7 +244,7 @@ export default function AdminHomeScreen() {
 
       {/* FAB: Crear reserva */}
       <TouchableOpacity style={s.fab} onPress={goCrearReserva} activeOpacity={0.9}>
-        <Text style={s.fabTxt}>+ Crearrr</Text>
+        <Text style={s.fabTxt}>+ Crear</Text>
       </TouchableOpacity>
     </View>
   );
