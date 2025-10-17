@@ -140,7 +140,7 @@ export default function ContactanosScreen() {
       >
         <Text style={s.h1}>Contactanos</Text>
         <Text style={s.subtitle}>
-          Somos <Text style={s.bold}>Yo Reservo</Text>. Te ayudamos a encontrar y reservar canchas
+          Somos <Text style={s.bold}>YoReservo</Text>. Te ayudamos a encontrar y reservar canchas
           fácil y rápido ⚽.
         </Text>
 
@@ -290,6 +290,7 @@ const s = StyleSheet.create({
     alignItems: 'center',
     paddingVertical: 24,
     paddingHorizontal: 16,
+    marginBottom: 25
   },
   footerTitle: {
     fontSize: 15,

@@ -11,7 +11,7 @@ export default function PagoNoCompletadoScreen({ navigation }) {
 
       <TouchableOpacity
         style={styles.btn}
-        onPress={() => navigation.navigate('UserTabs', { screen: 'Disponibilidad' })}
+        onPress={() => navigation.navigate('UserTabs', { screen: 'Complejos' })}
         activeOpacity={0.9}
       >
         <Text style={styles.btnText}>Volver a reservar</Text>

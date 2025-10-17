@@ -147,7 +147,7 @@ export default function MapaScreen() {
               zIndex={999}
             >
               <View style={styles.pin}>
-                <Ionicons name="football-outline" size={16} color="#fff" />
+                <Ionicons name="football-outline" size={22} color="#fff" />
               </View>
             </Marker>
           ))}
@@ -168,7 +168,7 @@ export default function MapaScreen() {
 
             <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 10 }}>
               <View style={styles.logo}>
-                <Ionicons name="football-outline" size={18} color="#0a7" />
+                <Ionicons name="football-outline" size={25} color="#0a7"  />
               </View>
               <Text style={styles.title} numberOfLines={1}>
                 {selected.name || 'Sin nombre'}
@@ -204,9 +204,9 @@ export default function MapaScreen() {
 
 const styles = StyleSheet.create({
   pin: {
-    width: 26,
-    height: 26,
-    borderRadius: 13,
+    width: 30,
+    height: 30,
+    borderRadius: 50,
     backgroundColor: '#0a7',
     alignItems: 'center',
     justifyContent: 'center',
