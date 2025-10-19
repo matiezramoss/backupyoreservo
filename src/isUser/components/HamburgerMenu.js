@@ -125,6 +125,14 @@ export default function HamburgerMenu() {
               <View style={styles.section}>
                 <MenuItem icon="cash-outline" label="Liquidaciones" onPress={() => go('OwnerLiquidacionesSelect')} />
                 <MenuItem icon="construct-outline" label="Owner Studio" onPress={() => go('OwnerStudio')} />
+                <MenuItem
+  icon="pulse-outline"
+  label="Actividad"
+  onPress={() => {
+    setOpen(false);
+    navigation.navigate('OwnerActividad');
+  }}
+/>
               </View>
             )}
 

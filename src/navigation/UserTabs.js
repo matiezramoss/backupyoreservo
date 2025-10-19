@@ -24,7 +24,7 @@ export default function UserTabs() {
           return <Ionicons name={icon} size={size} color={color} />;
         },
         tabBarActiveTintColor: '#0a7',
-        tabBarInactiveTintColor: '#8e8e93',
+        tabBarInactiveTintColor: '#183556',
       })}
     >
       <Tab.Screen name="Complejos" component={ComplejosScreen} />

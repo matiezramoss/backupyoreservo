@@ -13,7 +13,7 @@ export default function UserTabs() {
       screenOptions={({ route }) => ({
         headerTitleAlign: 'center',
         headerRight: () => <LogoutButton />,
-        tabBarLabelStyle: { fontSize: 12 },
+        tabBarLabelStyle: { fontSize: 12,},
         tabBarIcon: ({ focused, size }) => {
           const s = size ?? 20;
           let name = null;
