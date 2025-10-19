@@ -2,6 +2,7 @@ import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { getAuth, signOut } from 'firebase/auth';
 import {
   collection,
+  deleteDoc,
   doc,
   limit,
   onSnapshot,
@@ -10,7 +11,7 @@ import {
   serverTimestamp,
   setDoc,
   updateDoc,
-  where
+  where,
 } from 'firebase/firestore';
 import { useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import {
@@ -53,11 +54,26 @@ const normalizeHour = (h) => {
 const slugify = (s) => {
   if (s == null) return null;
   return String(s)
-    .normalize('NFD').replace(/[\u0300-\u036f]/g, '')   // quita acentos
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
     .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')                      // no alfanum -> guion
-    .replace(/^-+|-+$/g, '')                          // bordes
-    || null;
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '') || null;
+};
+
+const todayStr = () => {
+  const d = new Date();
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const dd = String(d.getDate()).padStart(2, '0');
+  return `${d.getFullYear()}-${mm}-${dd}`;
+};
+const addDaysStr = (yyyy_mm_dd, delta) => {
+  if (!yyyy_mm_dd) return yyyy_mm_dd;
+  const [y, m, d] = yyyy_mm_dd.split('-').map(Number);
+  const dt = new Date(y, m - 1, d);
+  dt.setDate(dt.getDate() + delta);
+  const mm = String(dt.getMonth() + 1).padStart(2, '0');
+  const dd = String(dt.getDate()).padStart(2, '0');
+  return `${dt.getFullYear()}-${mm}-${dd}`;
 };
 
 /* =========================
@@ -65,8 +81,12 @@ const slugify = (s) => {
    ========================= */
 function CheckHomeScreen({ navigation }) {
   const { user } = useAuth();
-  const [items, setItems] = useState([]);
+  const [itemsRaw, setItemsRaw] = useState([]);
   const [loading, setLoading] = useState(true);
+
+  // Filtros
+  const [selectedDate, setSelectedDate] = useState(todayStr()); // por defecto hoy
+  const [statusFilter, setStatusFilter] = useState('all'); // 'all' | 'pending' | 'approved' | 'rejected'
 
   // Botón "Salir"
   useLayoutEffect(() => {
@@ -88,7 +108,7 @@ function CheckHomeScreen({ navigation }) {
     });
   }, [navigation]);
 
-  // 🔄 Escucha en tiempo real de todas las solicitudes
+  // 🔄 Escucha en tiempo real
   useEffect(() => {
     if (!user?.uid) return;
 
@@ -96,17 +116,48 @@ function CheckHomeScreen({ navigation }) {
       collection(db, 'checks'),
       where('estado', 'in', ['pending', 'approved', 'rejected']),
       orderBy('createdAt', 'desc'),
-      limit(150)
+      limit(300)
     );
 
     const unsub = onSnapshot(q, (snap) => {
       const arr = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-      setItems(arr);
+      setItemsRaw(arr);
       setLoading(false);
     });
 
     return () => unsub();
   }, [user?.uid]);
+
+  // Aplico filtros en memoria (no cambia visuales; simple y rápido)
+  const items = useMemo(() => {
+    return itemsRaw.filter((it) => {
+      const fechaOk = selectedDate ? (it?.fecha === selectedDate) : true;
+      const estado = String(it?.estado || 'pending');
+      const estadoOk = statusFilter === 'all' ? true : estado === statusFilter;
+      return fechaOk && estadoOk;
+    });
+  }, [itemsRaw, selectedDate, statusFilter]);
+
+  const confirmDelete = async (id) => {
+    Alert.alert(
+      'Eliminar solicitud',
+      '¿Querés eliminar esta solicitud? Esta acción no se puede deshacer.',
+      [
+        { text: 'Cancelar', style: 'cancel' },
+        {
+          text: 'Eliminar',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              await deleteDoc(doc(db, 'checks', id));
+            } catch (e) {
+              Alert.alert('Error', String(e?.message || e));
+            }
+          },
+        },
+      ]
+    );
+  };
 
   const renderItem = ({ item }) => {
     const estado = String(item?.estado || 'pending');
@@ -115,16 +166,31 @@ function CheckHomeScreen({ navigation }) {
         onPress={() => navigation.navigate('CheckDetail', { id: item.id })}
         style={[styles.card, { borderLeftWidth: 6, borderLeftColor: badgeColor(estado) }]}
       >
-        <Text style={styles.title}>
-          Complejo: {item?.complejoName || 'Complejo'}
-        </Text>
-        <Text style={styles.title}>
-          Día: {item?.fecha ? item.fecha.split('-').reverse().join('/') : ''}
-        </Text>
+        {/* Cabecera con cruz para borrar */}
+        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.title}>
+              {item?.complejoName || 'Complejo'}
+            </Text>
+            <Text style={[styles.title, { fontSize: 14, color: '#183556' }]}>
+              {item?.fecha ? item.fecha.split('-').reverse().join('/') : ''} — {item?.hora}hs
+            </Text>
+          </View>
 
-        <Text style={styles.title}>
-          Hora: {item?.hora}Hs
-        </Text>
+          {/* Botón eliminar */}
+          <Text
+            onPress={() => confirmDelete(item.id)}
+            style={{
+              paddingHorizontal: 6,
+              fontWeight: '900',
+              color: '#b00020',
+              fontSize: 20,
+            }}
+          >
+            ×
+          </Text>
+        </View>
+
         <Text style={styles.line}>Usuario: {item?.createdByName || '—'}</Text>
         <Text style={styles.line}>WhatsApp: {item?.createdByPhone || '—'}</Text>
         <Text style={styles.line}>A transferir: {money(item?.monto)}</Text>
@@ -137,6 +203,68 @@ function CheckHomeScreen({ navigation }) {
     );
   };
 
+  const FiltroFecha = () => (
+    <View style={styles.filterRow}>
+      <TouchableOpacity
+        onPress={() => setSelectedDate(addDaysStr(selectedDate, -1))}
+        style={[styles.chip, { paddingHorizontal: 10 }]}
+      >
+        <Text style={styles.chipTxt}>{'‹'}</Text>
+      </TouchableOpacity>
+
+      <View style={[styles.chip, { backgroundColor: '#f2f2f2' }]}>
+        <Text style={[styles.chipTxt, { color: '#183556' }]}>
+          {selectedDate || 'Todas las fechas'}
+        </Text>
+      </View>
+
+      <TouchableOpacity
+        onPress={() => setSelectedDate(addDaysStr(selectedDate, +1))}
+        style={[styles.chip, { paddingHorizontal: 10 }]}
+      >
+        <Text style={styles.chipTxt}>{'›'}</Text>
+      </TouchableOpacity>
+
+      <TouchableOpacity
+        onPress={() => setSelectedDate(todayStr())}
+        style={[styles.chip, { marginLeft: 6 }]}
+      >
+        <Text style={styles.chipTxt}>Hoy</Text>
+      </TouchableOpacity>
+
+      <TouchableOpacity
+        onPress={() => setSelectedDate(null)}
+        style={[styles.chip, { marginLeft: 6 }]}
+      >
+        <Text style={styles.chipTxt}>Todas</Text>
+      </TouchableOpacity>
+    </View>
+  );
+
+  const FiltroEstado = () => (
+    <View style={styles.filterRow}>
+      {['all', 'pending', 'approved', 'rejected'].map((k) => {
+        const label = k === 'all' ? 'Todas'
+          : k === 'pending' ? 'Pendientes'
+          : k === 'approved' ? 'Aprobadas'
+          : 'Canceladas';
+        const active = statusFilter === k;
+        return (
+          <TouchableOpacity
+            key={k}
+            onPress={() => setStatusFilter(k)}
+            style={[
+              styles.chip,
+              active && { backgroundColor: '#0a7' },
+            ]}
+          >
+            <Text style={[styles.chipTxt, active && { color: '#fff' }]}>{label}</Text>
+          </TouchableOpacity>
+        );
+      })}
+    </View>
+  );
+
   if (loading) {
     return (
       <View style={styles.center}>
@@ -148,6 +276,10 @@ function CheckHomeScreen({ navigation }) {
 
   return (
     <View style={{ flex: 1, backgroundColor: '#fff', padding: 12 }}>
+      {/* Filtros arriba (no cambian el look base, solo seccionan) */}
+      <FiltroFecha />
+      <FiltroEstado />
+
       <FlatList
         data={items}
         keyExtractor={(it) => it.id}
@@ -203,11 +335,10 @@ function CheckDetailScreen({ route = { params: {} }, navigation }) {
     if (!it?.complejoId) throw new Error('Falta complejoId en el check');
     if (!reservaKey) throw new Error('No se pudo armar la key de la reserva');
 
-    // construir payload cumpliendo reglas:
     const reservaData = {
       key: reservaKey,
       fecha: it.fecha,
-      tipo: tipoOut, // puede ser number o slug (string)
+      tipo: tipoOut, // number o slug string
       hora: normalizeHour(it.hora),
       userId: it.userId,
       estado: 'confirmada',
@@ -228,7 +359,7 @@ function CheckDetailScreen({ route = { params: {} }, navigation }) {
       },
     };
 
-    // ⚠️ IMPORTANTÍSIMO: NO mandar `price` si es null/undefined (rompe las reglas)
+    // ⚠️ NO mandar price si no hay valor (reglas)
     const totalCancha = it?.breakdown?.totalCancha;
     if (typeof totalCancha === 'number' || typeof totalCancha === 'string') {
       reservaData.price = totalCancha;
@@ -251,7 +382,7 @@ function CheckDetailScreen({ route = { params: {} }, navigation }) {
     try {
       await createReservaAndApprove();
       Alert.alert('Listo', 'Reserva confirmada y solicitud aprobada');
-      navigation.goBack(); // al volver, la lista ya se pinta por onSnapshot
+      navigation.goBack();
     } catch (e) {
       Alert.alert('Error', String(e?.message || e));
     }
@@ -265,10 +396,32 @@ function CheckDetailScreen({ route = { params: {} }, navigation }) {
         reviewedBy: user?.uid || 'check',
       });
       Alert.alert('Listo', 'Solicitud rechazada');
-      navigation.goBack(); // al volver, la lista ya se pinta por onSnapshot
+      navigation.goBack();
     } catch (e) {
       Alert.alert('Error', String(e?.message || e));
     }
+  };
+
+  const remove = async () => {
+    Alert.alert(
+      'Eliminar solicitud',
+      '¿Querés eliminar esta solicitud? Esta acción no se puede deshacer.',
+      [
+        { text: 'Cancelar', style: 'cancel' },
+        {
+          text: 'Eliminar',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              await deleteDoc(doc(db, 'checks', id));
+              navigation.goBack();
+            } catch (e) {
+              Alert.alert('Error', String(e?.message || e));
+            }
+          },
+        },
+      ]
+    );
   };
 
   if (!id) {
@@ -348,11 +501,19 @@ function CheckDetailScreen({ route = { params: {} }, navigation }) {
           <TouchableOpacity onPress={reject} style={[styles.btn, { backgroundColor: '#b00020' }]}>
             <Text style={styles.btnTxt}>Rechazar</Text>
           </TouchableOpacity>
+          <TouchableOpacity onPress={remove} style={[styles.btn, { backgroundColor: '#777' }]}>
+            <Text style={styles.btnTxt}>Eliminar</Text>
+          </TouchableOpacity>
         </View>
       ) : (
-        <Text style={{ color: '#666', marginTop: 8, fontWeight: '700' }}>
-          Esta solicitud ya no está pendiente; los botones se ocultaron.
-        </Text>
+        <View style={{ flexDirection: 'row', gap: 10 }}>
+          <Text style={{ color: '#183556', marginTop: 8, fontWeight: '700', flex: 1 }}>
+            Esta solicitud ya no está pendiente.
+          </Text>
+          <TouchableOpacity onPress={remove} style={[styles.btn, { backgroundColor: '#777' }]}>
+            <Text style={styles.btnTxt}>Eliminar</Text>
+          </TouchableOpacity>
+        </View>
       )}
     </ScrollView>
   );
@@ -383,6 +544,22 @@ export default function CheckNavigator() {
    ========================= */
 const styles = StyleSheet.create({
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: '#fff' },
+
+  filterRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 6,
+    marginBottom: 10,
+  },
+  chip: {
+    backgroundColor: '#183556', // antes '#111'
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 14,
+  },
+  chipTxt: { color: '#fff', fontWeight: '800', fontSize: 12 },
+
   card: {
     backgroundColor: '#fff',
     borderWidth: 1,
@@ -391,11 +568,12 @@ const styles = StyleSheet.create({
     padding: 12,
     marginBottom: 12,
   },
-  h: { fontSize: 16, fontWeight: '900', marginBottom: 6, color: '#111' },
-  title: { fontWeight: '900', marginBottom: 4, color: '#111' },
-  line: { color: '#333', marginBottom: 4 },
-  badge: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 20, marginBottom: 10 },
-  badgeTxt: { fontWeight: '900', color: '#222', fontSize: 12 },
+  h: { fontSize: 16, fontWeight: '900', marginBottom: 6, color: '#183556' }, // antes '#111'
+  title: { fontWeight: '900', marginBottom: 4, color: '#183556' }, // antes '#111'
+  line: { color: '#183556', marginBottom: 4 }, // antes '#333'
+  badge: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 20, marginTop: 6, alignSelf: 'flex-start' },
+  badgeTxt: { fontWeight: '900', color: '#183556', fontSize: 12 }, // antes '#222'
+
   btn: { paddingVertical: 12, paddingHorizontal: 14, borderRadius: 10, backgroundColor: '#0a7' },
   btnTxt: { color: '#fff', fontWeight: '900' },
 });
