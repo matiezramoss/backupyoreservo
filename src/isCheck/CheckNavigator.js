@@ -116,7 +116,14 @@ function CheckHomeScreen({ navigation }) {
         style={[styles.card, { borderLeftWidth: 6, borderLeftColor: badgeColor(estado) }]}
       >
         <Text style={styles.title}>
-          {item?.complejoName || 'Complejo'} · {item?.fecha} {item?.hora}
+          Complejo: {item?.complejoName || 'Complejo'}
+        </Text>
+        <Text style={styles.title}>
+          Día: {item?.fecha ? item.fecha.split('-').reverse().join('/') : ''}
+        </Text>
+
+        <Text style={styles.title}>
+          Hora: {item?.hora}Hs
         </Text>
         <Text style={styles.line}>Usuario: {item?.createdByName || '—'}</Text>
         <Text style={styles.line}>WhatsApp: {item?.createdByPhone || '—'}</Text>
