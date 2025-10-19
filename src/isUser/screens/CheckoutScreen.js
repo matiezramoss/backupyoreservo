@@ -7,29 +7,32 @@ function formatFecha(fechaStr) {
   const [y, m, d] = fechaStr.split('-');
   return `${d}/${m}/${y}`;
 }
+
 const toPrice = (p) => (p ? (/^\$/.test(p) ? p : `$${p}`) : '');
+const money = (n) => {
+  const x = Number(n || 0);
+  try { return `${x.toLocaleString('es-AR', { maximumFractionDigits: 0 })} ARS`; }
+  catch { return `${x} ARS`; }
+};
 
 export default function CheckoutScreen({ route, navigation }) {
-  const { complejoId, name, address, fecha, hora, tipo, price, priceNum } = route.params || {};
+  const { complejoId, name, address, fecha, hora, tipo, price, priceNum } = route?.params || {};
   const priceLabel = toPrice(price);
-  const fullPrice = Number(priceNum) || null;
+  const totalCancha = Number(priceNum) || 0;
 
-  // 🟢 Seña 20% + comisión 8% (del total)
-  const señaPct = 20;
+  // Reglas:
+  // - Comisión = max(8% del total, $3000)
+  // - Seña = 20% del total + comisión
+  // - Total = 100% del total + comisión
   const comisionPct = 8;
+  const comision = useMemo(() => {
+    const pct = Math.round(totalCancha * (comisionPct / 100));
+    return Math.max(pct, 3000);
+  }, [totalCancha]);
 
-  const señaMonto = useMemo(() => {
-    if (!fullPrice) return 0;
-    const senia = fullPrice * (señaPct / 100);
-    const comision = fullPrice * (comisionPct / 100); // 8% siempre del total
-    return Math.round(senia + comision);
-  }, [fullPrice]);
-
-  const totalConComision = useMemo(() => {
-    if (!fullPrice) return 0;
-    const comision = fullPrice * (comisionPct / 100);
-    return Math.round(fullPrice + comision);
-  }, [fullPrice]);
+  const seniaBase = useMemo(() => Math.round(totalCancha * 0.20), [totalCancha]);
+  const seniaTotal = useMemo(() => Math.round(seniaBase + comision), [seniaBase, comision]);
+  const totalConComision = useMemo(() => Math.round(totalCancha + comision), [totalCancha, comision]);
 
   const goTransferencia = (modo) => {
     navigation.navigate('Transferencia', {
@@ -39,8 +42,8 @@ export default function CheckoutScreen({ route, navigation }) {
       fecha,
       hora,
       tipo,
-      priceNum: fullPrice,
-      modo, // 'senia' o 'total'
+      priceNum: totalCancha,
+      modo, // 'senia' | 'total'
     });
   };
 
@@ -60,9 +63,15 @@ export default function CheckoutScreen({ route, navigation }) {
       <View style={{ marginTop: 14 }}>
         <Text style={styles.seccion}>Opciones de pago</Text>
         <Text style={styles.subtle}>
-          Podés transferir solo la <Text style={{ fontWeight: '800' }}>seña del 20%</Text> más
-          la comisión del <Text style={{ fontWeight: '800' }}>8%</Text> ({señaMonto.toLocaleString('es-AR')} ARS),
-          o pagar el <Text style={{ fontWeight: '800' }}>total</Text> ({totalConComision.toLocaleString('es-AR')} ARS) con la misma comisión.
+          Comisión: <Text style={{ fontWeight: '800' }}>
+            {money(comision)} (máx. entre 8% del total y $3000)
+          </Text>
+        </Text>
+        <Text style={[styles.subtle, { marginTop: 4 }]}>
+          Seña (20% + comisión): <Text style={{ fontWeight: '800' }}>{money(seniaTotal)}</Text>
+        </Text>
+        <Text style={[styles.subtle, { marginTop: 4 }]}>
+          Total (+ comisión): <Text style={{ fontWeight: '800' }}>{money(totalConComision)}</Text>
         </Text>
       </View>
 
@@ -70,14 +79,14 @@ export default function CheckoutScreen({ route, navigation }) {
         onPress={() => goTransferencia('senia')}
         style={[styles.payBtn, { backgroundColor: '#0a7' }]}
       >
-        <Text style={styles.payBtnText}>Pagar seña (20% + 8%)</Text>
+        <Text style={styles.payBtnText}>Pagar seña (20% + comisión)</Text>
       </TouchableOpacity>
 
       <TouchableOpacity
         onPress={() => goTransferencia('total')}
         style={[styles.payBtn, { backgroundColor: '#0a7', marginTop: 10 }]}
       >
-        <Text style={styles.payBtnText}>Pagar total (+8%)</Text>
+        <Text style={styles.payBtnText}>Pagar total (+ comisión)</Text>
       </TouchableOpacity>
     </View>
   );

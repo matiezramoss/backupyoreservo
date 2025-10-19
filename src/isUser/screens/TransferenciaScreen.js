@@ -2,255 +2,231 @@
 import * as Clipboard from 'expo-clipboard';
 import { addDoc, collection, serverTimestamp } from 'firebase/firestore';
 import { useMemo, useState } from 'react';
-import { Alert, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { Alert, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { useAuth } from '../../context/AuthProvider';
 import { db } from '../../services/firebase';
 
-// Parámetros financieros según lo acordado
-const DEPOSIT_PCT = 20;   // seña 20%
-const COMMISSION_PCT = 8; // comisión 8%
-
-function money(n) {
+const money = (n) => {
   const x = Number(n || 0);
   try { return `$${x.toLocaleString('es-AR', { maximumFractionDigits: 0 })}`; }
   catch { return `$${x}`; }
-}
+};
 
 export default function TransferenciaScreen({ route, navigation }) {
-  const { user, profile } = useAuth();
+  // Defensa ante route indefinido
+  const params = route?.params || {};
   const {
-    complejoId,
-    name: complejoName,
-    address,
-    fecha, // YYYY-MM-DD
-    hora,  // HH:mm
-    tipo,  // ej: 5/6/7/11 o string
-    priceNum, // total cancha
-    // tu screen anterior manda 'modo' => 'senia' | 'total'
-    modo = 'senia',
-  } = route.params || {};
+    complejoId, name, address, fecha, hora, tipo, priceNum, modo, // 'senia' | 'total'
+  } = params;
 
-  const total = Number(priceNum) || 0;
+  const totalCancha = Number(priceNum) || 0;
+  const comisionPct = 8;
 
-  // Normalizamos tu "modo" a lógica interna
-  const mode = useMemo(() => (modo === 'total' ? 'full' : 'deposit'), [modo]);
+  // Comisión: max(8% del total, $3000)
+  const comision = useMemo(() => {
+    const pct = Math.round(totalCancha * (comisionPct / 100));
+    return Math.max(pct, 3000);
+  }, [totalCancha]);
 
-  const amounts = useMemo(() => {
-    const commission = Math.round((total * COMMISSION_PCT) / 100);
-    if (mode === 'full') {
-      const base = total;
-      const toPay = base + commission;
-      return { base, commission, toPay };
-    } else {
-      const base = Math.round((total * DEPOSIT_PCT) / 100);
-      const toPay = base + commission;
-      return { base, commission, toPay };
-    }
-  }, [total, mode]);
+  // Seña base 20% del total
+  const seniaBase = useMemo(() => Math.round(totalCancha * 0.20), [totalCancha]);
 
-  // 📌 Datos bancarios (EDITABLES por vos)
-  const [alias] = useState('tu.alias.banco');
-  const [cbu]   = useState('0000000000000000000000');
-  const [bankName] = useState('Banco Ejemplo / MP');
-  const [accountHolder] = useState('Nombre Apellido');
-  const [dni] = useState('00.000.000');
+  const aTransferir = useMemo(() => {
+    if (modo === 'senia') return Math.round(seniaBase + comision);
+    return Math.round(totalCancha + comision);
+  }, [modo, seniaBase, comision, totalCancha]);
 
-  // 📞 WhatsApp obligatorio
-  const [whatsApp, setWhatsApp] = useState('');
-  const [note, setNote] = useState('');
+  const breakdown = useMemo(() => {
+    return {
+      modalidad: modo === 'senia' ? 'deposito' : 'full',
+      totalCancha,
+      comision_pct: comisionPct,
+      comision,
+      deposito_pct: 20,
+      base: modo === 'senia' ? seniaBase : totalCancha,
+      total_a_transferir: aTransferir,
+    };
+  }, [modo, totalCancha, comision, seniaBase, aTransferir]);
 
-  const displayName =
-    user?.displayName ||
-    profile?.fullName ||
-    profile?.nombre ||
-    profile?.displayName ||
-    user?.email ||
-    'Usuario';
+  // 💳 Datos fijos de la cuenta (actualizá estos datos reales)
+  const ALIAS = 'mi.alias.cuenta';
+  const CBU = '0000000000000000000000';
+  const CUENTA_DE = 'Banco Nación'; // Ej: BBVA, MP, Banco Nación, etc.
+  const TITULAR = 'Pepito Pérez';
+  const CUIL = '20-22302033-2';
 
-  const canSend = String(whatsApp).trim().length >= 8;
+  const { user, profile } = useAuth();
+  const [whatsapp, setWhatsapp] = useState('');
+  const [nota, setNota] = useState('');
 
-  const copy = async (text, label) => {
+  const canSend = useMemo(() => {
+    const clean = String(whatsapp || '').replace(/\D+/g, '');
+    return clean.length >= 8; // requisito básico
+  }, [whatsapp]);
+
+  const copy = async (txt, label) => {
     try {
-      await Clipboard.setStringAsync(String(text || ''));
+      await Clipboard.setStringAsync(String(txt));
       Alert.alert('Copiado', `${label} copiado al portapapeles`);
-    } catch {
-      Alert.alert('Error', `No se pudo copiar ${label}.`);
+    } catch (e) {
+      Alert.alert('Error', 'No se pudo copiar');
     }
   };
 
-  const onSubmitProof = async () => {
+  const enviarSolicitud = async () => {
     if (!canSend) {
-      Alert.alert('Faltan datos', 'Ingresá un WhatsApp válido para continuar.');
+      Alert.alert('WhatsApp', 'Ingresá tu número de WhatsApp para continuar.');
       return;
     }
-
     try {
-      // checks/{doc} — queda "pending" para isCheck (webhook humano)
-      await addDoc(collection(db, 'checks'), {
-        userId: user?.uid,
-        createdBy: user?.uid,
+      const cleanWsp = String(whatsapp || '').trim();
+
+      const docData = {
+        // Identificación del creador
+        userId: user?.uid || '',
+        createdBy: user?.uid || '',
         createdAt: serverTimestamp(),
+        createdByName: profile?.displayName || profile?.fullName || user?.displayName || '—',
+        createdByEmail: user?.email || '—',
+        createdByPhone: cleanWsp,
 
-        // datos de la reserva
-        complejoId: String(complejoId || ''),
-        complejoName: String(complejoName || ''),
-        address: String(address || ''),
-        fecha: String(fecha || ''),
-        hora: String(hora || ''),
-        tipo: (typeof tipo === 'number' || typeof tipo === 'string') ? tipo : String(tipo || ''),
+        // Reserva/Complejo
+        complejoId: complejoId || '',
+        complejoName: name || '',
+        address: address || '',
+        fecha: fecha || '',
+        hora: hora || '',
+        tipo: typeof tipo === 'number' ? tipo : String(tipo || ''),
 
-        // montos
-        monto: Number(amounts?.toPay || 0),
-        breakdown: {
-          totalCancha: total,
-          modalidad: mode,         // 'deposit' | 'full'
-          deposito_pct: DEPOSIT_PCT,
-          comision_pct: COMMISSION_PCT,
-          base: amounts?.base || 0,
-          comision: amounts?.commission || 0,
-          a_transferir: amounts?.toPay || 0,
-        },
+        // Importes
+        monto: aTransferir,
+        breakdown,
 
-        // identidad del usuario para que isCheck lo vea TODO
-        createdByName: displayName,
-        createdByEmail: user?.email || '',
-        createdByPhone: String(whatsApp || ''),
-
-        // opcional
-        notes: note || null,
-
-        // estado / canal
+        // Estado y canal
         estado: 'pending',
         channel: 'check',
-      });
 
-      Alert.alert('Enviado', 'Tu solicitud quedó PENDIENTE de verificación.');
-      navigation.replace('MyBookings'); // ver su card amarilla en "Mis reservas"
+        // Evidencia / notas
+        evidenciaUrls: [],
+        evidenciaType: null,
+        notes: nota || '',
+      };
+
+      await addDoc(collection(db, 'checks'), docData);
+
+      Alert.alert('Listo', 'Enviamos tu comprobante para verificación. Te avisaremos cuando se confirme.');
+      navigation.replace('MyBookings'); // te lleva a "Mis reservas" con la card PENDIENTE visible
     } catch (e) {
       Alert.alert('Error', String(e?.message || e));
     }
   };
 
   return (
-    <KeyboardAvoidingView
-      behavior={Platform.select({ ios: 'padding', android: undefined })}
-      style={{ flex: 1, backgroundColor: '#fff' }}
-    >
-      {/* 👇 Scroll vertical agregado */}
-      <ScrollView contentContainerStyle={styles.scrollContent}>
-        <View style={styles.wrap}>
-          <Text style={styles.h1}>Transferencia bancaria</Text>
-          <Text style={styles.p}>
-            {mode === 'full'
-              ? 'Elegiste pagar el total + comisión.'
-              : `Elegiste pagar la seña del ${DEPOSIT_PCT}% + comisión (${COMMISSION_PCT}%).`}
-          </Text>
+    <ScrollView style={styles.scroll} contentContainerStyle={styles.container}>
+      <Text style={styles.h}>Transferencia bancaria</Text>
+      <Text style={styles.line}>Complejo: {name || '—'}</Text>
+      <Text style={styles.line}>Dirección: {address || '—'}</Text>
+      <Text style={styles.line}>Fecha: {fecha || '—'} · Hora: {hora || '—'}</Text>
+      <Text style={styles.line}>Tipo: F{tipo ?? '—'}</Text>
 
-          <View style={styles.card}>
-            <Text style={styles.label}>Detalle</Text>
-            <Text style={styles.line}>Cancha: {complejoName || '—'}</Text>
-            <Text style={styles.line}>Dirección: {address || '—'}</Text>
-            <Text style={styles.line}>Fecha: {fecha || '—'} · Hora: {hora || '—'}</Text>
-            <View style={styles.sep} />
-            <Text style={styles.line}>Total de la cancha: {money(total)}</Text>
-            <Text style={styles.line}>
-              {mode === 'full' ? 'Total' : `Seña ${DEPOSIT_PCT}%`}: {money(amounts.base)}
-            </Text>
-            <Text style={styles.line}>Comisión {COMMISSION_PCT}%: {money(amounts.commission)}</Text>
-            <Text style={[styles.line, styles.strong]}>A transferir: {money(amounts.toPay)}</Text>
-          </View>
+      <View style={styles.card}>
+        <Text style={styles.h2}>Datos de la cuenta</Text>
 
-          <View style={styles.card}>
-            <Text style={styles.label}>Cuenta destino</Text>
-            <Text style={styles.line}>Alias: {alias}</Text>
-            <TouchableOpacity style={styles.copyBtn} onPress={() => copy(alias, 'Alias')}>
-              <Text style={styles.copyTxt}>Copiar ALIAS</Text>
-            </TouchableOpacity>
-
-            <View style={{ height: 8 }} />
-            <Text style={styles.line}>CBU: {cbu}</Text>
-            <TouchableOpacity style={styles.copyBtn} onPress={() => copy(cbu, 'CBU')}>
-              <Text style={styles.copyTxt}>Copiar CBU</Text>
-            </TouchableOpacity>
-
-            <View style={styles.sep} />
-            <Text style={styles.small}>Nombre de la cuenta: {accountHolder}</Text>
-            <Text style={styles.small}>Banco / Proveedor: {bankName}</Text>
-            <Text style={styles.small}>DNI / CUIL: {dni}</Text>
-          </View>
-
-          <View style={styles.card}>
-            <Text style={styles.label}>Tus datos</Text>
-            <Text style={styles.line}>A nombre de: {displayName}</Text>
-            <Text style={styles.line}>Email: {user?.email || '—'}</Text>
-
-            <View style={{ height: 8 }} />
-            <Text style={styles.label}>WhatsApp (obligatorio)</Text>
-            <TextInput
-              value={whatsApp}
-              onChangeText={setWhatsApp}
-              placeholder="+54 9 341 123 4567"
-              keyboardType="phone-pad"
-              style={styles.input}
-            />
-
-            <Text style={[styles.label, { marginTop: 10 }]}>Nota (opcional)</Text>
-            <TextInput
-              value={note}
-              onChangeText={setNote}
-              placeholder="Dejá una aclaración si querés…"
-              style={[styles.input, { height: 80 }]}
-              multiline
-            />
-          </View>
-
-          <TouchableOpacity
-            onPress={onSubmitProof}
-            disabled={!canSend}
-            style={[styles.sendBtn, !canSend && { opacity: 0.5 }]}
-          >
-            <Text style={styles.sendTxt}>Ya aboné, enviar comprobante</Text>
-          </TouchableOpacity>
+        <View style={styles.rowBetween}>
+          <Text style={styles.kvKey}>Alias</Text>
+          <Text style={styles.kvVal}>{ALIAS}</Text>
         </View>
-      </ScrollView>
-    </KeyboardAvoidingView>
+        <TouchableOpacity onPress={() => copy(ALIAS, 'Alias')} style={styles.copyBtn}>
+          <Text style={styles.copyTxt}>Copiar Alias</Text>
+        </TouchableOpacity>
+
+        <View style={[styles.rowBetween, { marginTop: 10 }]}>
+          <Text style={styles.kvKey}>CBU</Text>
+          <Text style={styles.kvVal}>{CBU}</Text>
+        </View>
+        <TouchableOpacity onPress={() => copy(CBU, 'CBU')} style={styles.copyBtn}>
+          <Text style={styles.copyTxt}>Copiar CBU</Text>
+        </TouchableOpacity>
+
+        <View style={{ height: 10 }} />
+
+        <Text style={styles.lineSmall}>Nombre de la cuenta: {TITULAR}</Text>
+        <Text style={styles.lineSmall}>Cuenta de: {CUENTA_DE}</Text>
+        <Text style={styles.lineSmall}>DNI / CUIL: {CUIL}</Text>
+      </View>
+
+      <View style={styles.card}>
+        <Text style={styles.h2}>Importes</Text>
+        <Text style={styles.lineSmall}>Total cancha: {money(totalCancha)}</Text>
+        <Text style={styles.lineSmall}>
+          Comisión (máx. entre 8% y $3000): {money(comision)}
+        </Text>
+        <Text style={[styles.lineSmall, { fontWeight: '900', marginTop: 6 }]}>
+          A transferir ({modo === 'senia' ? 'seña 20% + comisión' : 'total + comisión'}): {money(aTransferir)}
+        </Text>
+      </View>
+
+      <View style={styles.card}>
+        <Text style={styles.h2}>Tu WhatsApp (obligatorio)</Text>
+        <TextInput
+          value={whatsapp}
+          onChangeText={setWhatsapp}
+          placeholder="Ej: 3416123456"
+          keyboardType="phone-pad"
+          style={styles.input}
+        />
+        <Text style={styles.h2} >Nota (opcional)</Text>
+        <TextInput
+          value={nota}
+          onChangeText={setNota}
+          placeholder="Dejanos un comentario (opcional)"
+          style={[styles.input, { height: 80 }]}
+          multiline
+        />
+      </View>
+
+      <TouchableOpacity
+        disabled={!canSend}
+        onPress={enviarSolicitud}
+        style={[styles.mainBtn, { opacity: canSend ? 1 : 0.5 }]}
+      >
+        <Text style={styles.mainBtnTxt}>Ya aboné</Text>
+      </TouchableOpacity>
+
+      <View style={{ height: 30 }} />
+    </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  scrollContent: { paddingBottom: 24 },
-  wrap: { flexGrow: 1, padding: 16, backgroundColor: '#fff' },
-  h1: { fontSize: 20, fontWeight: '900', marginBottom: 6, color: '#111' },
-  p: { color: '#555', marginBottom: 10 },
+  scroll: { flex: 1, backgroundColor: '#fff' },
+  container: { padding: 16, paddingBottom: 32 },
+  h: { fontSize: 18, fontWeight: '900', marginBottom: 6, color: '#111' },
+  h2: { fontSize: 16, fontWeight: '800', marginBottom: 8, color: '#111' },
+  line: { color: '#333', marginBottom: 4 },
+  lineSmall: { color: '#333', marginBottom: 4, fontSize: 13 },
   card: {
     backgroundColor: '#fff',
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: '#eee',
-    padding: 12,
-    marginBottom: 12,
+    borderWidth: 1, borderColor: '#eee',
+    borderRadius: 12, padding: 12, marginTop: 12,
   },
-  label: { fontWeight: '800', marginBottom: 6, color: '#222' },
-  line: { color: '#333', marginBottom: 4 },
-  sep: { height: 10 },
-  strong: { fontWeight: '900' },
+  rowBetween: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  kvKey: { color: '#666', fontWeight: '700' },
+  kvVal: { color: '#111', fontWeight: '800' },
   copyBtn: {
-    alignSelf: 'flex-start',
-    backgroundColor: '#0a7',
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 8,
-    marginTop: 6,
+    marginTop: 6, alignSelf: 'flex-start',
+    backgroundColor: '#f2f2f2', paddingHorizontal: 10, paddingVertical: 8, borderRadius: 8,
   },
-  copyTxt: { color: '#fff', fontWeight: '800' },
-  small: { color: '#666', fontSize: 13, marginBottom: 2 },
+  copyTxt: { fontWeight: '800', color: '#111' },
   input: {
-    borderWidth: 1, borderColor: '#e5e5e5', borderRadius: 10,
-    paddingHorizontal: 10, paddingVertical: 10, backgroundColor: '#fafafa',
+    marginTop: 8,
+    borderWidth: 1, borderColor: '#ddd', borderRadius: 10,
+    paddingHorizontal: 12, paddingVertical: 10,
   },
-  sendBtn: {
-    backgroundColor: '#0a7', paddingVertical: 14, borderRadius: 12,
-    alignItems: 'center', marginTop: 8, marginBottom: 10,
+  mainBtn: {
+    marginTop: 16,
+    backgroundColor: '#0a7', borderRadius: 10,
+    paddingVertical: 14, alignItems: 'center',
   },
-  sendTxt: { color: '#fff', fontWeight: '900' },
+  mainBtnTxt: { color: '#fff', fontWeight: '900', fontSize: 16 },
 });
