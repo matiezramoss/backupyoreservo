@@ -1,20 +1,18 @@
-// src/isCheck/CheckNavigator.js
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
-import { signOut } from 'firebase/auth';
+import { getAuth, signOut } from 'firebase/auth';
 import {
-  addDoc,
   collection,
   doc,
-  getDocs,
   limit,
   onSnapshot,
   orderBy,
   query,
   serverTimestamp,
+  setDoc,
   updateDoc,
   where
 } from 'firebase/firestore';
-import { useEffect, useLayoutEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -27,14 +25,14 @@ import {
   View,
 } from 'react-native';
 import { useAuth } from '../context/AuthProvider';
-import { auth, db } from '../services/firebase';
+import { db } from '../services/firebase';
 
 const Stack = createNativeStackNavigator();
 
 const badgeColor = (estado) =>
-  estado === 'approved' ? '#A7E6B5' :
-  estado === 'rejected' ? '#F4A7A7' :
-  '#F5D565';
+  estado === 'approved' ? '#A7E6B5'
+  : estado === 'rejected' ? '#F4A7A7'
+  : '#F5D565';
 
 const money = (n) => {
   const x = Number(n || 0);
@@ -42,57 +40,72 @@ const money = (n) => {
   catch { return `$${x}`; }
 };
 
+// --- helpers ---
+const normalizeHour = (h) => {
+  if (!h) return h;
+  const m = String(h).match(/^(\d{1,2}):(\d{2})/);
+  if (!m) return h;
+  const hh = String(m[1]).padStart(2, '0');
+  const mm = String(m[2]).padStart(2, '0');
+  return `${hh}:${mm}`;
+};
+
+const slugify = (s) => {
+  if (s == null) return null;
+  return String(s)
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '')   // quita acentos
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')                      // no alfanum -> guion
+    .replace(/^-+|-+$/g, '')                          // bordes
+    || null;
+};
+
 /* =========================
-   LISTA (Home del revisor)
+   LISTA PRINCIPAL (isCheck)
    ========================= */
 function CheckHomeScreen({ navigation }) {
   const { user } = useAuth();
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
 
-  // Botón "Salir" en el header
+  // Botón "Salir"
   useLayoutEffect(() => {
     navigation.setOptions({
       headerRight: () => (
-        <TouchableOpacity
+        <Text
           onPress={async () => {
-            try { await signOut(auth); } catch (e) { Alert.alert('Cerrar sesión', String(e?.message || e)); }
+            try {
+              await signOut(getAuth());
+            } catch (e) {
+              Alert.alert('Error', String(e?.message || e));
+            }
           }}
-          style={{ paddingHorizontal: 12, paddingVertical: 6 }}
+          style={{ color: '#b00020', fontWeight: '800' }}
         >
-          <Text style={{ color: '#c00', fontWeight: '800' }}>Salir</Text>
-        </TouchableOpacity>
+          Salir
+        </Text>
       ),
     });
   }, [navigation]);
 
+  // 🔄 Escucha en tiempo real de todas las solicitudes
   useEffect(() => {
-    (async () => {
-      try {
-        // pendientes (arriba) + últimos revisados
-        const q1 = query(
-          collection(db, 'checks'),
-          where('estado', '==', 'pending'),
-          orderBy('createdAt', 'desc'),
-          limit(100)
-        );
-        const q2 = query(
-          collection(db, 'checks'),
-          where('estado', 'in', ['approved', 'rejected']),
-          orderBy('createdAt', 'desc'),
-          limit(50)
-        );
+    if (!user?.uid) return;
 
-        const [s1, s2] = await Promise.all([getDocs(q1), getDocs(q2)]);
-        const a = s1.docs.map(d => ({ id: d.id, ...d.data() }));
-        const b = s2.docs.map(d => ({ id: d.id, ...d.data() }));
-        setItems([...a, ...b]);
-      } catch (e) {
-        Alert.alert('Error', String(e?.message || e));
-      } finally {
-        setLoading(false);
-      }
-    })();
+    const q = query(
+      collection(db, 'checks'),
+      where('estado', 'in', ['pending', 'approved', 'rejected']),
+      orderBy('createdAt', 'desc'),
+      limit(150)
+    );
+
+    const unsub = onSnapshot(q, (snap) => {
+      const arr = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+      setItems(arr);
+      setLoading(false);
+    });
+
+    return () => unsub();
   }, [user?.uid]);
 
   const renderItem = ({ item }) => {
@@ -140,7 +153,7 @@ function CheckHomeScreen({ navigation }) {
 }
 
 /* =========================
-   DETALLE (con defensa de route)
+   DETALLE
    ========================= */
 function CheckDetailScreen({ route = { params: {} }, navigation }) {
   const { user } = useAuth();
@@ -148,97 +161,106 @@ function CheckDetailScreen({ route = { params: {} }, navigation }) {
 
   const [loading, setLoading] = useState(true);
   const [it, setIt] = useState(null);
-  const [busy, setBusy] = useState(false);
 
+  // 🔄 Escucha del documento individual
   useEffect(() => {
-    if (!id) { setLoading(false); return; }
-    const ref = doc(db, 'checks', id);
-    // escucho en tiempo real
-    const unsub = onSnapshot(ref, (snap) => {
+    if (!id) {
+      setLoading(false);
+      return;
+    }
+    const unsub = onSnapshot(doc(db, 'checks', id), (snap) => {
       if (snap.exists()) setIt({ id: snap.id, ...snap.data() });
       setLoading(false);
-    }, (err) => {
-      setLoading(false);
-      Alert.alert('Error', String(err?.message || err));
     });
-    return unsub;
+    return () => unsub();
   }, [id]);
 
+  // Normalización de tipo y key (acepta número o slug)
+  const tipoOut = useMemo(() => {
+    if (it?.tipo == null) return null;
+    if (typeof it.tipo === 'number') return it.tipo;
+    const m = String(it.tipo).match(/^\s*(?:f)?(\d{1,2})\s*$/i); // "5" / "F5"
+    if (m) return Number(m[1]);
+    const slug = slugify(it.tipo); // "padel", "futbol-8", etc.
+    return slug || null;
+  }, [it?.tipo]);
+
+  const reservaKey = useMemo(() => {
+    if (!it?.fecha || !it?.hora || tipoOut == null) return null;
+    const hora = normalizeHour(it.hora);
+    return `${it.fecha}|${tipoOut}|${hora}`;
+  }, [it?.fecha, it?.hora, tipoOut]);
+
+  // Crear reserva y aprobar
+  const createReservaAndApprove = async () => {
+    if (!it?.complejoId) throw new Error('Falta complejoId en el check');
+    if (!reservaKey) throw new Error('No se pudo armar la key de la reserva');
+
+    // construir payload cumpliendo reglas:
+    const reservaData = {
+      key: reservaKey,
+      fecha: it.fecha,
+      tipo: tipoOut, // puede ser number o slug (string)
+      hora: normalizeHour(it.hora),
+      userId: it.userId,
+      estado: 'confirmada',
+      createdAt: serverTimestamp(),
+      createdBy: user?.uid || 'check',
+      channel: 'check',
+      fullName: it.createdByName || null,
+      email: it.createdByEmail || null,
+      phone: it.createdByPhone || null,
+      complejoNombre: it.complejoName || null,
+      address: it.address || null,
+      pago: {
+        status: 'approved',
+        method: 'transfer',
+        amount_total: it?.monto ?? null,
+        commission_pct: it?.breakdown?.comision_pct ?? 8,
+        date_approved: serverTimestamp(),
+      },
+    };
+
+    // ⚠️ IMPORTANTÍSIMO: NO mandar `price` si es null/undefined (rompe las reglas)
+    const totalCancha = it?.breakdown?.totalCancha;
+    if (typeof totalCancha === 'number' || typeof totalCancha === 'string') {
+      reservaData.price = totalCancha;
+    }
+
+    await setDoc(
+      doc(db, 'complejos', String(it.complejoId), 'reservas', reservaKey),
+      reservaData,
+      { merge: true }
+    );
+
+    await updateDoc(doc(db, 'checks', id), {
+      estado: 'approved',
+      reviewedAt: serverTimestamp(),
+      reviewedBy: user?.uid || 'check',
+    });
+  };
+
   const approve = async () => {
-    if (!it) return;
-    if (String(it.estado) !== 'pending') {
-      Alert.alert('Aviso', 'Esta solicitud ya no está pendiente.');
-      return;
-    }
-    if (!it.complejoId || !it.fecha || !it.hora || !it.tipo || !it.userId) {
-      Alert.alert('Faltan datos', 'La solicitud no tiene campos mínimos para generar la reserva.');
-      return;
-    }
-
-    setBusy(true);
     try {
-      // 1) Crear la reserva confirmada en el complejo
-      await addDoc(collection(db, 'complejos', String(it.complejoId), 'reservas'), {
-        key: `${it.fecha}|${it.tipo}|${it.hora}`,
-        fecha: String(it.fecha),
-        hora: String(it.hora),
-        tipo: isNaN(Number(it.tipo)) ? String(it.tipo) : Number(it.tipo),
-        userId: String(it.userId),
-
-        // datos del usuario (para que se vea bien en Owner/Admin/User)
-        displayName: it.createdByName || it.userName || it.displayName || '',
-        telefono: it.createdByPhone || it.userPhone || '',
-        email: it.createdByEmail || it.userEmail || '',
-
-        // datos del complejo (opcionales)
-        complejoNombre: it.complejoName || '',
-        price: it.price || null,
-        priceNum: it.priceNum || null,
-
-        // estado / auditoría
-        estado: 'confirmada',
-        createdAt: serverTimestamp(),
-        createdBy: user?.uid || 'check',
-        channel: 'check',
-        updatedAt: serverTimestamp(),
-      });
-
-      // 2) Marcar el check como aprobado
-      await updateDoc(doc(db, 'checks', id), {
-        estado: 'approved',
-        reviewedAt: serverTimestamp(),
-        reviewedBy: user?.uid || 'check',
-      });
-
-      Alert.alert('OK', 'Reserva creada y solicitud aprobada.');
-      navigation.goBack();
+      await createReservaAndApprove();
+      Alert.alert('Listo', 'Reserva confirmada y solicitud aprobada');
+      navigation.goBack(); // al volver, la lista ya se pinta por onSnapshot
     } catch (e) {
-      // Este es el caso típico si faltó permitir a isCheck crear la reserva en reglas
       Alert.alert('Error', String(e?.message || e));
-    } finally {
-      setBusy(false);
     }
   };
 
   const reject = async () => {
-    if (!it) return;
-    if (String(it.estado) !== 'pending') {
-      Alert.alert('Aviso', 'Esta solicitud ya no está pendiente.');
-      return;
-    }
-    setBusy(true);
     try {
       await updateDoc(doc(db, 'checks', id), {
         estado: 'rejected',
         reviewedAt: serverTimestamp(),
         reviewedBy: user?.uid || 'check',
       });
-      Alert.alert('OK', 'Solicitud rechazada.');
-      navigation.goBack();
+      Alert.alert('Listo', 'Solicitud rechazada');
+      navigation.goBack(); // al volver, la lista ya se pinta por onSnapshot
     } catch (e) {
       Alert.alert('Error', String(e?.message || e));
-    } finally {
-      setBusy(false);
     }
   };
 
@@ -285,8 +307,10 @@ function CheckDetailScreen({ route = { params: {} }, navigation }) {
         <Text style={styles.h}>Reserva</Text>
         <Text style={styles.line}>Complejo: {it?.complejoName || '—'}</Text>
         <Text style={styles.line}>Dirección: {it?.address || '—'}</Text>
-        <Text style={styles.line}>Fecha: {it?.fecha || '—'} · Hora: {it?.hora || '—'}</Text>
-        <Text style={styles.line}>Tipo: F{it?.tipo ?? '—'}</Text>
+        <Text style={styles.line}>Fecha: {it?.fecha || '—'} · Hora: {normalizeHour(it?.hora) || '—'}</Text>
+        <Text style={styles.line}>
+          Tipo: {typeof tipoOut === 'number' ? `F${tipoOut}` : (tipoOut || '—')}
+        </Text>
       </View>
 
       <View style={styles.card}>
@@ -303,26 +327,18 @@ function CheckDetailScreen({ route = { params: {} }, navigation }) {
 
       <View style={styles.card}>
         <Text style={styles.h}>Usuario</Text>
-        <Text style={styles.line}>Nombre: {it?.createdByName || it?.userName || '—'}</Text>
-        <Text style={styles.line}>Email: {it?.createdByEmail || it?.userEmail || '—'}</Text>
-        <Text style={styles.line}>WhatsApp: {it?.createdByPhone || it?.userPhone || '—'}</Text>
+        <Text style={styles.line}>Nombre: {it?.createdByName || '—'}</Text>
+        <Text style={styles.line}>Email: {it?.createdByEmail || '—'}</Text>
+        <Text style={styles.line}>WhatsApp: {it?.createdByPhone || '—'}</Text>
         {!!it?.notes && <Text style={styles.line}>Nota: {it?.notes}</Text>}
       </View>
 
       {estado === 'pending' ? (
         <View style={{ flexDirection: 'row', gap: 10 }}>
-          <TouchableOpacity
-            onPress={approve}
-            disabled={busy}
-            style={[styles.btn, { backgroundColor: '#0a7', opacity: busy ? 0.6 : 1 }]}
-          >
+          <TouchableOpacity onPress={approve} style={[styles.btn, { backgroundColor: '#0a7' }]}>
             <Text style={styles.btnTxt}>Aceptar</Text>
           </TouchableOpacity>
-          <TouchableOpacity
-            onPress={reject}
-            disabled={busy}
-            style={[styles.btn, { backgroundColor: '#b00020', opacity: busy ? 0.6 : 1 }]}
-          >
+          <TouchableOpacity onPress={reject} style={[styles.btn, { backgroundColor: '#b00020' }]}>
             <Text style={styles.btnTxt}>Rechazar</Text>
           </TouchableOpacity>
         </View>
@@ -368,11 +384,11 @@ const styles = StyleSheet.create({
     padding: 12,
     marginBottom: 12,
   },
+  h: { fontSize: 16, fontWeight: '900', marginBottom: 6, color: '#111' },
   title: { fontWeight: '900', marginBottom: 4, color: '#111' },
   line: { color: '#333', marginBottom: 4 },
   badge: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 20, marginBottom: 10 },
   badgeTxt: { fontWeight: '900', color: '#222', fontSize: 12 },
-  h: { fontWeight: '900', marginBottom: 8, color: '#111' },
   btn: { paddingVertical: 12, paddingHorizontal: 14, borderRadius: 10, backgroundColor: '#0a7' },
   btnTxt: { color: '#fff', fontWeight: '900' },
 });
