@@ -203,43 +203,48 @@ function CheckHomeScreen({ navigation }) {
     );
   };
 
-  const FiltroFecha = () => (
-    <View style={styles.filterRow}>
-      <TouchableOpacity
-        onPress={() => setSelectedDate(addDaysStr(selectedDate, -1))}
-        style={[styles.chip, { paddingHorizontal: 10 }]}
-      >
-        <Text style={styles.chipTxt}>{'‹'}</Text>
-      </TouchableOpacity>
+  const FiltroFecha = () => {
+    const isToday = selectedDate === todayStr();
+    const isAll = !selectedDate;
 
-      <View style={[styles.chip, { backgroundColor: '#f2f2f2' }]}>
-        <Text style={[styles.chipTxt, { color: '#183556' }]}>
-          {selectedDate || 'Todas las fechas'}
-        </Text>
+    return (
+      <View style={styles.filterRow}>
+        <TouchableOpacity
+          onPress={() => setSelectedDate(addDaysStr(selectedDate, -1))}
+          style={[styles.chip, { paddingHorizontal: 10 }]}
+        >
+          <Text style={styles.chipTxt}>{'‹'}</Text>
+        </TouchableOpacity>
+
+        <View style={[styles.chip, { backgroundColor: '#f2f2f2' }]}>
+          <Text style={[styles.chipTxt, { color: '#183556' }]}>
+            {selectedDate || 'Todas las fechas'}
+          </Text>
+        </View>
+
+        <TouchableOpacity
+          onPress={() => setSelectedDate(addDaysStr(selectedDate, +1))}
+          style={[styles.chip, { paddingHorizontal: 10 }]}
+        >
+          <Text style={styles.chipTxt}>{'›'}</Text>
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          onPress={() => setSelectedDate(todayStr())}
+          style={[styles.chip, { marginLeft: 6 }, isToday && styles.chipActive]}
+        >
+          <Text style={[styles.chipTxt, isToday && styles.chipTxtActive]}>Hoy</Text>
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          onPress={() => setSelectedDate(null)}
+          style={[styles.chip, { marginLeft: 6 }, isAll && styles.chipActive]}
+        >
+          <Text style={[styles.chipTxt, isAll && styles.chipTxtActive]}>Todas</Text>
+        </TouchableOpacity>
       </View>
-
-      <TouchableOpacity
-        onPress={() => setSelectedDate(addDaysStr(selectedDate, +1))}
-        style={[styles.chip, { paddingHorizontal: 10 }]}
-      >
-        <Text style={styles.chipTxt}>{'›'}</Text>
-      </TouchableOpacity>
-
-      <TouchableOpacity
-        onPress={() => setSelectedDate(todayStr())}
-        style={[styles.chip, { marginLeft: 6 }]}
-      >
-        <Text style={styles.chipTxt}>Hoy</Text>
-      </TouchableOpacity>
-
-      <TouchableOpacity
-        onPress={() => setSelectedDate(null)}
-        style={[styles.chip, { marginLeft: 6 }]}
-      >
-        <Text style={styles.chipTxt}>Todas</Text>
-      </TouchableOpacity>
-    </View>
-  );
+    );
+  };
 
   const FiltroEstado = () => (
     <View style={styles.filterRow}>
@@ -558,7 +563,11 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     borderRadius: 14,
   },
+  chipActive: {
+    backgroundColor: '#0a7',
+  },
   chipTxt: { color: '#fff', fontWeight: '800', fontSize: 12 },
+  chipTxtActive: { color: '#fff' },
 
   card: {
     backgroundColor: '#fff',
