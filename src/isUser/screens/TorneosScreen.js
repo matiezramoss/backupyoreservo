@@ -1,4 +1,3 @@
-
 // src/isUser/screens/TorneosScreen.js
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useNavigation } from '@react-navigation/native';
@@ -57,7 +56,10 @@ export default function TorneosScreen() {
     <FlatList
       data={data}
       keyExtractor={(it) => it.id}
-      contentContainerStyle={{ padding: 14, paddingBottom: 32 }}
+      contentContainerStyle={{
+        padding: 14,
+        paddingBottom: 80, // ⬅️ antes era 32; ahora da más espacio para que no quede bajo la barra
+      }}
       ItemSeparatorComponent={() => <View style={{ height: 14 }} />}
       renderItem={({ item }) => {
         const img =

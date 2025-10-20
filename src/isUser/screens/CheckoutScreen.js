@@ -9,10 +9,12 @@ function formatFecha(fechaStr) {
 }
 
 const toPrice = (p) => (p ? (/^\$/.test(p) ? p : `$${p}`) : '');
+
+// 💸 Formatea: $3.913 (sin “ARS”)
 const money = (n) => {
   const x = Number(n || 0);
-  try { return `${x.toLocaleString('es-AR', { maximumFractionDigits: 0 })} ARS`; }
-  catch { return `${x} ARS`; }
+  try { return `$${x.toLocaleString('es-AR', { maximumFractionDigits: 0 })}`; }
+  catch { return `$${x}`; }
 };
 
 export default function CheckoutScreen({ route, navigation }) {
@@ -20,13 +22,25 @@ export default function CheckoutScreen({ route, navigation }) {
   const priceLabel = toPrice(price);
   const totalCancha = Number(priceNum) || 0;
 
+  // 🔹 Mostrar en el header el precio +8% (min $3000 de comisión) — solo display
+  const headerPriceLabel = useMemo(() => {
+    if (!totalCancha) return priceLabel || '';
+    const comisionCalc = Math.round(totalCancha * 0.08);
+    const comision = comisionCalc < 3000 ? 3000 : comisionCalc;
+    const totalDisplay = Math.round(totalCancha + comision);
+    try {
+      return `$${totalDisplay.toLocaleString('es-AR', { maximumFractionDigits: 0 })}`;
+    } catch {
+      return `$${totalDisplay}`;
+    }
+  }, [totalCancha, priceLabel]);
+
   // Reglas:
   // - Comisión = max(8% del total, $3000)
   // - Seña = 20% del total + comisión
   // - Total = 100% del total + comisión
-  const comisionPct = 8;
   const comision = useMemo(() => {
-    const pct = Math.round(totalCancha * (comisionPct / 100));
+    const pct = Math.round(totalCancha * 0.08);
     return Math.max(pct, 3000);
   }, [totalCancha]);
 
@@ -51,27 +65,24 @@ export default function CheckoutScreen({ route, navigation }) {
     <View style={styles.wrap}>
       <View style={styles.row}>
         <Text style={styles.title}>{name || 'Sin nombre'}</Text>
-        {!!priceLabel && <Text style={styles.price}>{priceLabel}</Text>}
+        {!!(priceLabel || headerPriceLabel) && (
+          <Text style={styles.price}>{headerPriceLabel}</Text>
+        )}
       </View>
 
       {!!address && <Text style={styles.addr}>{address}</Text>}
       <View style={{ height: 10 }} />
       <Text style={styles.line}>• Fecha: {formatFecha(fecha)}</Text>
       <Text style={styles.line}>• Hora: {hora} hs</Text>
-      <Text style={styles.line}>• Cancha de: {tipo}</Text>
+      <Text style={styles.line}>• Cancha de: {tipo} jugadores</Text>
 
       <View style={{ marginTop: 14 }}>
         <Text style={styles.seccion}>Opciones de pago</Text>
         <Text style={styles.subtle}>
-          Comisión: <Text style={{ fontWeight: '800' }}>
-            {money(comision)} (máx. entre 8% del total y $3000)
-          </Text>
+          Seña: <Text style={{ fontWeight: '800' }}>{money(seniaTotal)}</Text> para reservar tu turno.
         </Text>
         <Text style={[styles.subtle, { marginTop: 4 }]}>
-          Seña (20% + comisión): <Text style={{ fontWeight: '800' }}>{money(seniaTotal)}</Text>
-        </Text>
-        <Text style={[styles.subtle, { marginTop: 4 }]}>
-          Total (+ comisión): <Text style={{ fontWeight: '800' }}>{money(totalConComision)}</Text>
+          Total: <Text style={{ fontWeight: '800' }}>{money(totalConComision)}</Text> para pagar todo ahora.
         </Text>
       </View>
 
@@ -79,14 +90,18 @@ export default function CheckoutScreen({ route, navigation }) {
         onPress={() => goTransferencia('senia')}
         style={[styles.payBtn, { backgroundColor: '#0a7' }]}
       >
-        <Text style={styles.payBtnText}>Pagar seña (20% + comisión)</Text>
+        <Text style={styles.payBtnText}>
+          Pagar SEÑA de <Text style={styles.amountAccent}>{money(seniaTotal)}</Text>
+        </Text>
       </TouchableOpacity>
 
       <TouchableOpacity
         onPress={() => goTransferencia('total')}
         style={[styles.payBtn, { backgroundColor: '#0a7', marginTop: 10 }]}
       >
-        <Text style={styles.payBtnText}>Pagar total (+ comisión)</Text>
+        <Text style={styles.payBtnText}>
+          Pagar TOTAL de <Text style={styles.amountAccent}>{money(totalConComision)}</Text>
+        </Text>
       </TouchableOpacity>
     </View>
   );
@@ -108,4 +123,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   payBtnText: { color: '#fff', fontWeight: '800', fontSize: 16 },
+  // 🎨 Monto en los botones con color #183556
+  amountAccent: { color: '#183556', fontWeight: '900' },
 });

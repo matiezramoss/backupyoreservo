@@ -379,13 +379,29 @@ export default function DisponibilidadComplejoScreen() {
 
   const renderCard = () => {
     if (!result || !tipo || !fecha || !hora) return null;
+
     const disponible = result.disponibles > 0;
-    const priceLabel = result.priceLabel || '';
+    const priceLabelBase = result.priceLabel || '';
+
+    // ✅ Mostrar precio con comisión aplicada (máximo entre 8% del total y $3000)
+    const priceWithFeeLabel = (() => {
+      const base = Number(result.priceNum ?? 0);
+      if (!base) return priceLabelBase;
+      const pct = Math.round(base * 0.08);
+      const fee = pct < 3000 ? 3000 : pct;
+      const totalDisplay = Math.round(base + fee);
+      try {
+        return '$' + totalDisplay.toLocaleString('es-AR');
+      } catch {
+        return `$${totalDisplay}`;
+      }
+    })();
+
     return (
       <View style={styles.card}>
         <View style={styles.rowTop}>
           <Text style={styles.name} numberOfLines={1}>{result.name}</Text>
-          {!!priceLabel && <Text style={styles.price}>{priceLabel}</Text>}
+          {!!priceWithFeeLabel && <Text style={styles.price}>{priceWithFeeLabel}</Text>}
         </View>
 
         <Text style={styles.addr} numberOfLines={1}>{result.address}</Text>
@@ -406,7 +422,7 @@ export default function DisponibilidadComplejoScreen() {
               fecha,
               hora,
               tipo,
-              price: priceLabel,
+              price: priceLabelBase,          // base (para consistencia con lo que ya usás)
               priceNum: result.priceNum ?? null,
             })}
             style={styles.reserveBtn}

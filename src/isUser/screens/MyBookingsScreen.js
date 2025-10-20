@@ -1,12 +1,16 @@
 // src/isUser/screens/MyBookingsScreen.js
 import { collection, collectionGroup, onSnapshot, orderBy, query, where } from 'firebase/firestore';
-import { useEffect, useState } from 'react';
-import { ActivityIndicator, FlatList, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { ActivityIndicator, FlatList, Platform, StyleSheet, Text, View } from 'react-native';
 import { useAuth } from '../../context/AuthProvider';
 import { db } from '../../services/firebase';
 
 function SectionTitle({ children }) {
-  return <Text style={{ fontSize: 16, fontWeight: '900', marginBottom: 8, marginTop: 12 }}>{children}</Text>;
+  return (
+    <Text style={{ fontSize: 16, fontWeight: '900', marginBottom: 8, marginTop: 12 }}>
+      {children}
+    </Text>
+  );
 }
 
 function Row({ title, subtitle, badge, badgeColor }) {
@@ -14,7 +18,7 @@ function Row({ title, subtitle, badge, badgeColor }) {
     <View style={styles.row}>
       <View style={{ flex: 1 }}>
         <Text style={styles.title} numberOfLines={1}>{title}</Text>
-        {!!subtitle && <Text style={styles.subtitle} numberOfLines={2}>{subtitle}</Text>}
+        {!!subtitle && <Text style={styles.subtitle} numberOfLines={3}>{subtitle}</Text>}
       </View>
       {!!badge && (
         <View style={[styles.badge, { backgroundColor: badgeColor || '#eee' }]}>
@@ -25,44 +29,138 @@ function Row({ title, subtitle, badge, badgeColor }) {
   );
 }
 
+// ---------- helpers ----------
+const fmtMonto = (n) => `$${Number(n || 0).toLocaleString('es-AR')}`;
+
+const fechaDDMMYYYY = (raw) => {
+  if (!raw) return '—';
+  try {
+    const d = new Date(raw);
+    const dia = String(d.getDate()).padStart(2, '0');
+    const mes = String(d.getMonth() + 1).padStart(2, '0');
+    const año = d.getFullYear();
+    return `${dia}/${mes}/${año}`;
+  } catch {
+    return String(raw);
+  }
+};
+
+// cálculo del “monto a pagar” según modalidad y regla de comisión:
+// comisión = max(8% del total, $3000)
+// - seña: 20% del total + comisión
+// - total: total + comisión
+function computeMontoToPay(item) {
+  const total = Number(item?.breakdown?.totalCancha || item?.priceNum || 0);
+  if (!total || Number.isNaN(total)) return 0;
+
+  const comisionPct = 0.08;
+  const comision = Math.max(Math.round(total * comisionPct), 3000);
+
+  const modalidad = String(item?.breakdown?.modalidad || item?.modalidad || '').toLowerCase();
+  if (modalidad === 'senia' || modalidad === 'seña' || modalidad === 'deposit') {
+    const senia = Math.round(total * 0.20);
+    return senia + comision;
+  }
+  return Math.round(total) + comision;
+}
+
 export default function MyBookingsScreen() {
-  const { user } = useAuth();
+  const { user, initializing } = useAuth();
   const [loadingRes, setLoadingRes] = useState(true);
   const [loadingChk, setLoadingChk] = useState(true);
   const [reservas, setReservas] = useState([]); // confirmadas reales
   const [checks, setChecks] = useState([]);     // solicitudes por transferencia
 
-  // 🔎 Reservas reales del usuario (en todas las canchas) usando collectionGroup
-  useEffect(() => {
-    if (!user?.uid) return;
-    const q = query(
-      collectionGroup(db, 'reservas'),
-      where('userId', '==', user.uid),
-      orderBy('createdAt', 'desc')
-    );
-    const unsub = onSnapshot(q, (snap) => {
-      const rows = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-      setReservas(rows);
-      setLoadingRes(false);
-    }, () => setLoadingRes(false));
-    return unsub;
-  }, [user?.uid]);
+  const unsubResRef = useRef(null);
+  const unsubChkRef = useRef(null);
 
-  // 🔎 Checks del usuario (pendientes / aprobados / rechazados)
+  const ready = !!user?.uid && !initializing;
+
+  // === RESERVAS (collectionGroup) ===
   useEffect(() => {
-    if (!user?.uid) return;
-    const q = query(
-      collection(db, 'checks'),
-      where('createdBy', '==', user.uid),
-      orderBy('createdAt', 'desc')
-    );
-    const unsub = onSnapshot(q, (snap) => {
-      const rows = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-      setChecks(rows);
+    if (unsubResRef.current) {
+      try { unsubResRef.current(); } catch {}
+      unsubResRef.current = null;
+    }
+
+    if (!ready) {
+      setLoadingRes(true);
+      setReservas([]);
+      return;
+    }
+
+    try {
+      const qref = query(
+        collectionGroup(db, 'reservas'),
+        where('userId', '==', user.uid),
+        orderBy('createdAt', 'desc')
+      );
+
+      const unsub = onSnapshot(
+        qref,
+        (snap) => {
+          const rows = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+          setReservas(rows);
+          setLoadingRes(false);
+        },
+        () => setLoadingRes(false)
+      );
+
+      unsubResRef.current = unsub;
+    } catch {
+      setLoadingRes(false);
+    }
+
+    return () => {
+      if (unsubResRef.current) {
+        try { unsubResRef.current(); } catch {}
+        unsubResRef.current = null;
+      }
+    };
+  }, [ready, user?.uid]);
+
+  // === CHECKS (colección checks del usuario) ===
+  useEffect(() => {
+    if (unsubChkRef.current) {
+      try { unsubChkRef.current(); } catch {}
+      unsubChkRef.current = null;
+    }
+
+    if (!ready) {
+      setLoadingChk(true);
+      setChecks([]);
+      return;
+    }
+
+    try {
+      const qref = query(
+        collection(db, 'checks'),
+        where('createdBy', '==', user.uid),
+        orderBy('createdAt', 'desc')
+      );
+
+      const unsub = onSnapshot(
+        qref,
+        (snap) => {
+          const rows = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+          setChecks(rows);
+          setLoadingChk(false);
+        },
+        () => setLoadingChk(false)
+      );
+
+      unsubChkRef.current = unsub;
+    } catch {
       setLoadingChk(false);
-    }, () => setLoadingChk(false));
-    return unsub;
-  }, [user?.uid]);
+    }
+
+    return () => {
+      if (unsubChkRef.current) {
+        try { unsubChkRef.current(); } catch {}
+        unsubChkRef.current = null;
+      }
+    };
+  }, [ready, user?.uid]);
 
   const pendingColor  = '#F5D565'; // amarillo suave
   const approvedColor = '#A7E6B5'; // verde suave
@@ -76,7 +174,11 @@ export default function MyBookingsScreen() {
     else if (estado === 'cancelada' || estado === 'rejected') { badge = 'CANCELADA'; color = rejectedColor; }
 
     const title = `${item?.complejoNombre || item?.complejoName || 'Reserva'} — F${item?.tipo ?? '—'}`;
-    const subtitle = `${item?.fecha || '—'} · ${item?.hora || '—'}  ${item?.address ? `· ${item.address}` : ''}`;
+    const subtitle = [
+      item?.address || '—',
+      `${fechaDDMMYYYY(item?.fecha)} · ${item?.hora || '—'}`
+    ].join('\n');
+
     return <Row title={title} subtitle={subtitle} badge={badge} badgeColor={color} />;
   };
 
@@ -87,23 +189,35 @@ export default function MyBookingsScreen() {
     if (estado === 'rejected') { badge = 'CANCELADA'; color = rejectedColor; }
 
     const title = `${item?.complejoName || 'Solicitud'} — F${item?.tipo ?? '—'}`;
-    const subtitle = `${item?.fecha || '—'} · ${item?.hora || '—'} · ${item?.address || ''}\n` +
-      `A pagar: $${Number(item?.monto || 0).toLocaleString('es-AR')}`;
+    const montoToPay = computeMontoToPay(item);
+
+    const subtitle = [
+      item?.address || '—',
+      `${fechaDDMMYYYY(item?.fecha)} · ${item?.hora || '—'}`,
+      `A pagar: ${fmtMonto(montoToPay)}`
+    ].join('\n');
+
     return <Row title={title} subtitle={subtitle} badge={badge} badgeColor={color} />;
   };
 
-  const emptyBoth = !loadingRes && !loadingChk && reservas.length === 0 && checks.length === 0;
+  const emptyBoth = useMemo(
+    () => !loadingRes && !loadingChk && reservas.length === 0 && checks.length === 0,
+    [loadingRes, loadingChk, reservas.length, checks.length]
+  );
+
+  // Loader inicial (auth o queries)
+  if (!ready || loadingRes || loadingChk) {
+    return (
+      <View style={styles.center}>
+        <ActivityIndicator />
+        <Text style={{ marginTop: 8 }}>Cargando…</Text>
+      </View>
+    );
+  }
 
   return (
     <View style={{ flex: 1, padding: 12, backgroundColor: '#fff' }}>
-      {(loadingRes || loadingChk) && (
-        <View style={styles.center}>
-          <ActivityIndicator />
-          <Text style={{ marginTop: 8 }}>Cargando…</Text>
-        </View>
-      )}
-
-      {!loadingRes && reservas.length > 0 && (
+      {reservas.length > 0 && (
         <>
           <SectionTitle>Reservas confirmadas</SectionTitle>
           <FlatList
@@ -111,11 +225,13 @@ export default function MyBookingsScreen() {
             keyExtractor={(it) => it.id}
             renderItem={renderReserva}
             ItemSeparatorComponent={() => <View style={{ height: 8 }} />}
+            contentContainerStyle={{ paddingBottom: Platform.select({ ios: 24, android: 32 }) }}
+            onEndReachedThreshold={0.4}
           />
         </>
       )}
 
-      {!loadingChk && checks.length > 0 && (
+      {checks.length > 0 && (
         <>
           <SectionTitle>Solicitudes por transferencia</SectionTitle>
           <FlatList
@@ -123,6 +239,8 @@ export default function MyBookingsScreen() {
             keyExtractor={(it) => it.id}
             renderItem={renderCheck}
             ItemSeparatorComponent={() => <View style={{ height: 8 }} />}
+            contentContainerStyle={{ paddingBottom: Platform.select({ ios: 24, android: 32 }) }}
+            onEndReachedThreshold={0.4}
           />
         </>
       )}
@@ -130,7 +248,9 @@ export default function MyBookingsScreen() {
       {emptyBoth && (
         <View style={styles.center}>
           <Text style={{ fontWeight: '800' }}>Todavía no tenés reservas</Text>
-          <Text style={{ color: '#666', marginTop: 6 }}>Cuando hagas una seña o pago, la vas a ver acá.</Text>
+          <Text style={{ color: '#666', marginTop: 6 }}>
+            Cuando hagas una seña o pago, la vas a ver acá.
+          </Text>
         </View>
       )}
     </View>
@@ -138,10 +258,16 @@ export default function MyBookingsScreen() {
 }
 
 const styles = StyleSheet.create({
-  center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  center: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: '#fff' },
   row: {
-    padding: 12, borderWidth: 1, borderColor: '#eee', borderRadius: 12, backgroundColor: '#fff',
-    flexDirection: 'row', alignItems: 'center', gap: 12,
+    padding: 12,
+    borderWidth: 1,
+    borderColor: '#eee',
+    borderRadius: 12,
+    backgroundColor: '#fff',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
   },
   title: { fontSize: 15, fontWeight: '900', color: '#111' },
   subtitle: { color: '#555', marginTop: 2 },
