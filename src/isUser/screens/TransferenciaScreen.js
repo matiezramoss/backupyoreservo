@@ -155,16 +155,25 @@ export default function TransferenciaScreen({ route, navigation }) {
         <Text style={styles.lineSmall}>DNI / CUIL: {CUIL}</Text>
       </View>
 
-      <View style={styles.card}>
-        <Text style={styles.h2}>Importes</Text>
-        <Text style={styles.lineSmall}>Total cancha: {money(totalCancha)}</Text>
-        <Text style={styles.lineSmall}>
-          Comisión (máx. entre 8% y $3000): {money(comision)}
-        </Text>
-        <Text style={[styles.lineSmall, { fontWeight: '900', marginTop: 6 }]}>
-          A transferir ({modo === 'senia' ? 'seña 20% + comisión' : 'total + comisión'}): {money(aTransferir)}
-        </Text>
-      </View>
+<View style={styles.card}>
+  <Text style={styles.h2}>Resumen de pago</Text>
+
+  {/* Total cancha + comisión incluida */}
+  <Text style={styles.lineSmall}>
+    Cancha (incluye gastos de gestión): {money(totalCancha + comision)}
+  </Text>
+
+  <Text style={[styles.lineSmall, { marginTop: 2 }]}>
+    {modo === 'senia'
+      ? `Reserva anticipada: ${money(aTransferir)}`
+      : `Pago total: ${money(aTransferir)}`}
+  </Text>
+
+  <Text style={[styles.lineSmall, { color: '#555', marginTop: 6, fontStyle: 'italic' }]}>
+    El monto indicado incluye todos los cargos administrativos.
+  </Text>
+</View>
+
 
       <View style={styles.card}>
         <Text style={styles.h2}>Tu WhatsApp (obligatorio)</Text>
