@@ -18,10 +18,12 @@ import {
   ActivityIndicator,
   Alert,
   FlatList,
+  Linking,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
@@ -74,6 +76,20 @@ const addDaysStr = (yyyy_mm_dd, delta) => {
   const mm = String(dt.getMonth() + 1).padStart(2, '0');
   const dd = String(dt.getDate()).padStart(2, '0');
   return `${dt.getFullYear()}-${mm}-${dd}`;
+};
+
+// Abrir WhatsApp con número y texto (normaliza número)
+const openWhatsAppMessage = ({ phone, text }) => {
+  if (!phone) {
+    Alert.alert('Sin WhatsApp', 'El usuario no tiene un teléfono cargado.');
+    return;
+  }
+  const to = String(phone).replace(/[^\d+]/g, '');
+  const encoded = encodeURIComponent(text || '');
+  const url = `https://wa.me/${to}?text=${encoded}`;
+  Linking.openURL(url).catch(() => {
+    Alert.alert('WhatsApp', 'No pudimos abrir WhatsApp en este dispositivo.');
+  });
 };
 
 /* =========================
@@ -306,6 +322,9 @@ function CheckDetailScreen({ route = { params: {} }, navigation }) {
   const [loading, setLoading] = useState(true);
   const [it, setIt] = useState(null);
 
+  // ✍️ Editor de WhatsApp
+  const [waText, setWaText] = useState('');
+
   // 🔄 Escucha del documento individual
   useEffect(() => {
     if (!id) {
@@ -313,10 +332,20 @@ function CheckDetailScreen({ route = { params: {} }, navigation }) {
       return;
     }
     const unsub = onSnapshot(doc(db, 'checks', id), (snap) => {
-      if (snap.exists()) setIt({ id: snap.id, ...snap.data() });
+      if (snap.exists()) {
+        const next = { id: snap.id, ...snap.data() };
+        setIt(next);
+
+        // Autocompleta el mensaje solo si está vacío (evita pisar si el revisor ya editó)
+        if (!waText) {
+          const t = buildWhatsMsg('confirm', next);
+          setWaText(t);
+        }
+      }
       setLoading(false);
     });
     return () => unsub();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
 
   // Normalización de tipo y key (acepta número o slug)
@@ -334,6 +363,36 @@ function CheckDetailScreen({ route = { params: {} }, navigation }) {
     const hora = normalizeHour(it.hora);
     return `${it.fecha}|${tipoOut}|${hora}`;
   }, [it?.fecha, it?.hora, tipoOut]);
+
+  // --- WhatsApp templates ---
+  const buildWhatsMsg = (kind = 'confirm', data = it) => {
+    const nombre = data?.createdByName || 'Hola';
+    const complejo = data?.complejoName || 'el complejo';
+    const fecha = data?.fecha || '—';
+    const hora = normalizeHour(data?.hora) || '—';
+    const tipo = data?.tipo ? `F${data?.tipo}` : '—';
+    const monto = money(data?.monto || data?.breakdown?.totalCancha || 0);
+
+    if (kind === 'cancel') {
+      return (
+        `${nombre}, tu reserva fue *CANCELADA*. ❌\n\n` +
+        `*${complejo}* — ${tipo}\n` +
+        `Día: ${fecha}\n` +
+        `Hora: ${hora}\n` +
+        `Importe: ${monto}\n\n` +
+        `Ante cualquier duda, escribinos por acá.`
+      );
+    }
+    // confirm
+    return (
+      `${nombre}, ¡tu reserva fue *CONFIRMADA*! ✅\n\n` +
+      `*${complejo}* — ${tipo}\n` +
+      `Día: ${fecha}\n` +
+      `Hora: ${hora}\n` +
+      `Importe: ${monto}\n\n` +
+      `¡Gracias por reservar!`
+    );
+  };
 
   // Crear reserva y aprobar
   const createReservaAndApprove = async () => {
@@ -429,6 +488,18 @@ function CheckDetailScreen({ route = { params: {} }, navigation }) {
     );
   };
 
+  // Acciones WhatsApp
+  const sendWappConfirm = () => {
+    const txt = waText?.trim() ? waText : buildWhatsMsg('confirm');
+    openWhatsAppMessage({ phone: it?.createdByPhone, text: txt });
+  };
+  const sendWappCancel = () => {
+    const txt = waText?.trim() ? waText : buildWhatsMsg('cancel');
+    openWhatsAppMessage({ phone: it?.createdByPhone, text: txt });
+  };
+  const resetConfirmTemplate = () => setWaText(buildWhatsMsg('confirm'));
+  const resetCancelTemplate  = () => setWaText(buildWhatsMsg('cancel'));
+
   if (!id) {
     return (
       <View style={styles.center}>
@@ -461,8 +532,11 @@ function CheckDetailScreen({ route = { params: {} }, navigation }) {
   const color = badgeColor(estado);
 
   return (
-    <ScrollView style={{ flex: 1, backgroundColor: '#fff', padding: 12 }}>
-      <View style={[styles.badge, { backgroundColor: color, alignSelf: 'flex-start' }]}>
+    <ScrollView
+      style={{ flex: 1, backgroundColor: '#fff', padding: 12 }}
+      contentContainerStyle={{ paddingBottom: 80 }}  // ⬅️ espacio extra al fondo
+    >
+      <View style={[styles.badge, { backgroundColor: color, alignSelf: 'flex-start' , }]}>
         <Text style={styles.badgeTxt}>
           {estado === 'pending' ? 'PENDIENTE' : estado === 'approved' ? 'APROBADA' : 'RECHAZADA'}
         </Text>
@@ -498,16 +572,51 @@ function CheckDetailScreen({ route = { params: {} }, navigation }) {
         {!!it?.notes && <Text style={styles.line}>Nota: {it?.notes}</Text>}
       </View>
 
-      {estado === 'pending' ? (
-        <View style={{ flexDirection: 'row', gap: 10 }}>
-          <TouchableOpacity onPress={approve} style={[styles.btn, { backgroundColor: '#0a7' }]}>
-            <Text style={styles.btnTxt}>Aceptar</Text>
+      {/* 🟢 Editor de WhatsApp */}
+      <View style={styles.card}>
+        <Text style={styles.h}>Mensaje de WhatsApp</Text>
+        <Text style={[styles.line, { marginBottom: 8 }]}>
+          Editá el mensaje y enviá por WhatsApp:
+        </Text>
+
+        <TextInput
+          value={waText}
+          onChangeText={setWaText}
+          placeholder="Escribí el mensaje para WhatsApp…"
+          multiline
+          textAlignVertical="top"
+          style={styles.input}
+        />
+
+        <View style={{ flexDirection: 'row', gap: 10, marginTop: 10, flexWrap: 'wrap' }}>
+          <TouchableOpacity onPress={resetConfirmTemplate} style={styles.btnOutline}>
+            <Text style={styles.btnOutlineTxt}>Usar plantilla (Confirmar)</Text>
           </TouchableOpacity>
-          <TouchableOpacity onPress={reject} style={[styles.btn, { backgroundColor: '#b00020' }]}>
-            <Text style={styles.btnTxt}>Rechazar</Text>
+          <TouchableOpacity onPress={resetCancelTemplate} style={styles.btnOutline}>
+            <Text style={styles.btnOutlineTxt}>Usar plantilla (Cancelar)</Text>
+          </TouchableOpacity>
+        </View>
+
+        <View style={{ flexDirection: 'row', gap: 10, marginTop: 10, flexWrap: 'wrap' }}>
+          <TouchableOpacity onPress={sendWappConfirm} style={[styles.btn, { backgroundColor: '#25D366' }]}>
+            <Text style={styles.btnTxt}>WhatsApp (confirmar)</Text>
+          </TouchableOpacity>
+          <TouchableOpacity onPress={sendWappCancel} style={[styles.btn, { backgroundColor: '#b00020' }]}>
+            <Text style={styles.btnTxt}>WhatsApp (cancelar)</Text>
+          </TouchableOpacity>
+        </View>
+      </View>
+
+      {estado === 'pending' ? (
+        <View style={{ flexDirection: 'row', gap: 20, justifyContent:'space-around' }}>
+          <TouchableOpacity onPress={approve} style={[styles.btn, { backgroundColor: '#0a7', }]}>
+            <Text style={styles.btnTxt}>Aceptar</Text>
           </TouchableOpacity>
           <TouchableOpacity onPress={remove} style={[styles.btn, { backgroundColor: '#777' }]}>
             <Text style={styles.btnTxt}>Eliminar</Text>
+          </TouchableOpacity>
+          <TouchableOpacity onPress={reject} style={[styles.btn, { backgroundColor: '#b00020' }]}>
+            <Text style={styles.btnTxt}>Rechazar</Text>
           </TouchableOpacity>
         </View>
       ) : (
@@ -558,7 +667,7 @@ const styles = StyleSheet.create({
     marginBottom: 10,
   },
   chip: {
-    backgroundColor: '#183556', // antes '#111'
+    backgroundColor: '#183556',
     paddingHorizontal: 12,
     paddingVertical: 8,
     borderRadius: 14,
@@ -577,12 +686,33 @@ const styles = StyleSheet.create({
     padding: 12,
     marginBottom: 12,
   },
-  h: { fontSize: 16, fontWeight: '900', marginBottom: 6, color: '#183556' }, // antes '#111'
-  title: { fontWeight: '900', marginBottom: 4, color: '#183556' }, // antes '#111'
-  line: { color: '#183556', marginBottom: 4 }, // antes '#333'
+  h: { fontSize: 16, fontWeight: '900', marginBottom: 6, color: '#183556' },
+  title: { fontWeight: '900', marginBottom: 4, color: '#183556' },
+  line: { color: '#183556', marginBottom: 4 },
   badge: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 20, marginTop: 6, alignSelf: 'flex-start' },
-  badgeTxt: { fontWeight: '900', color: '#183556', fontSize: 12 }, // antes '#222'
+  badgeTxt: { fontWeight: '900', color: '#183556', fontSize: 12 },
 
   btn: { paddingVertical: 12, paddingHorizontal: 14, borderRadius: 10, backgroundColor: '#0a7' },
   btnTxt: { color: '#fff', fontWeight: '900' },
+
+  // WhatsApp editor
+  input: {
+    minHeight: 110,
+    borderWidth: 1,
+    borderColor: '#e5e5e5',
+    borderRadius: 10,
+    backgroundColor: '#fff',
+    paddingHorizontal: 10,
+    paddingVertical: 10,
+    color: '#183556',
+  },
+  btnOutline: {
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#0a7',
+    backgroundColor: '#fff',
+  },
+  btnOutlineTxt: { color: '#0a7', fontWeight: '900' },
 });
