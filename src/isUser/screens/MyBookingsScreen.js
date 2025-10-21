@@ -34,6 +34,11 @@ const fmtMonto = (n) => `$${Number(n || 0).toLocaleString('es-AR')}`;
 
 const fechaDDMMYYYY = (raw) => {
   if (!raw) return '—';
+  // si viene en formato YYYY-MM-DD, formateamos directo
+  if (typeof raw === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(raw)) {
+    const [y, m, d] = raw.split('-');
+    return `${d}/${m}/${y}`;
+  }
   try {
     const d = new Date(raw);
     const dia = String(d.getDate()).padStart(2, '0');
@@ -53,8 +58,7 @@ function computeMontoToPay(item) {
   const total = Number(item?.breakdown?.totalCancha || item?.priceNum || 0);
   if (!total || Number.isNaN(total)) return 0;
 
-  const comisionPct = 0.08;
-  const comision = Math.max(Math.round(total * comisionPct), 3000);
+  const comision = Math.max(Math.round(total * 0.08), 3000);
 
   const modalidad = String(item?.breakdown?.modalidad || item?.modalidad || '').toLowerCase();
   if (modalidad === 'senia' || modalidad === 'seña' || modalidad === 'deposit') {
@@ -63,6 +67,18 @@ function computeMontoToPay(item) {
   }
   return Math.round(total) + comision;
 }
+
+// normaliza createdAt a milisegundos (para ordenar)
+const getCreatedAtMs = (it) => {
+  const ca = it?.createdAt;
+  if (ca?.toDate?.()) return ca.toDate().getTime();
+  if (typeof ca === 'number') return ca;
+  if (typeof ca === 'string') {
+    const t = Date.parse(ca);
+    if (!Number.isNaN(t)) return t;
+  }
+  return 0;
+};
 
 export default function MyBookingsScreen() {
   const { user, initializing } = useAuth();
@@ -166,43 +182,75 @@ export default function MyBookingsScreen() {
   const approvedColor = '#A7E6B5'; // verde suave
   const rejectedColor = '#F4A7A7'; // rojo suave
 
-  const renderReserva = ({ item }) => {
-    const estado = String(item?.estado || '').toLowerCase();
-    let badge = '—', color = '#eee';
-    if (estado === 'confirmada' || estado === 'approved') { badge = 'CONFIRMADA'; color = approvedColor; }
-    else if (estado === 'pending' || estado === 'pendiente') { badge = 'PENDIENTE'; color = pendingColor; }
-    else if (estado === 'cancelada' || estado === 'rejected') { badge = 'CANCELADA'; color = rejectedColor; }
+  // 🔁 Unificamos en una sola lista normalizada
+  const combined = useMemo(() => {
+    const resMapped = (reservas || []).map((r) => {
+      const estadoRaw = String(r?.estado || '').toLowerCase();
+      const estado =
+        estadoRaw === 'confirmada' || estadoRaw === 'approved' ? 'approved' :
+        estadoRaw === 'cancelada' || estadoRaw === 'rejected' ? 'rejected' :
+        'pending';
 
-    const title = `${item?.complejoNombre || item?.complejoName || 'Reserva'} — F${item?.tipo ?? '—'}`;
-    const subtitle = [
-      item?.address || '—',
-      `${fechaDDMMYYYY(item?.fecha)} · ${item?.hora || '—'}`
-    ].join('\n');
+      const title = `${r?.complejoNombre || r?.complejoName || 'Reserva'} — F${r?.tipo ?? '—'}`;
+      const subtitleLines = [
+        r?.address || '—',
+        `${fechaDDMMYYYY(r?.fecha)} · ${r?.hora || '—'}`,
+      ];
 
-    return <Row title={title} subtitle={subtitle} badge={badge} badgeColor={color} />;
-  };
+      // si hay pago aprobado con amount_total, mostramos “Pagado: $X”
+      const paid = Number(r?.pago?.amount_total || 0);
+      if (paid > 0) {
+        subtitleLines.push(`Pagado: ${fmtMonto(paid)}`);
+      }
 
-  const renderCheck = ({ item }) => {
-    const estado = String(item?.estado || '').toLowerCase();
-    let badge = 'PENDIENTE', color = pendingColor;
-    if (estado === 'approved') { badge = 'CONFIRMADA'; color = approvedColor; }
-    if (estado === 'rejected') { badge = 'CANCELADA'; color = rejectedColor; }
+      return {
+        _k: `res_${r.id}`,
+        kind: 'reserva',
+        createdAtMs: getCreatedAtMs(r),
+        estado,
+        title,
+        subtitle: subtitleLines.join('\n'),
+      };
+    });
 
-    const title = `${item?.complejoName || 'Solicitud'} — F${item?.tipo ?? '—'}`;
-    const montoToPay = computeMontoToPay(item);
+    const chkMapped = (checks || []).map((c) => {
+      const estadoRaw = String(c?.estado || '').toLowerCase();
+      const estado =
+        estadoRaw === 'approved' ? 'approved' :
+        estadoRaw === 'rejected' ? 'rejected' :
+        'pending';
 
-    const subtitle = [
-      item?.address || '—',
-      `${fechaDDMMYYYY(item?.fecha)} · ${item?.hora || '—'}`,
-      `A pagar: ${fmtMonto(montoToPay)}`
-    ].join('\n');
+      const title = `${c?.complejoName || 'Solicitud'} — F${c?.tipo ?? '—'}`;
 
-    return <Row title={title} subtitle={subtitle} badge={badge} badgeColor={color} />;
-  };
+      const montoToPay = computeMontoToPay(c);
+      // si está aprobado y ya tiene monto, lo mostramos como “Pagado”
+      const isApproved = estado === 'approved';
+      const lastLine = isApproved ? `Pagado: ${fmtMonto(montoToPay || c?.monto)}` : `A pagar: ${fmtMonto(montoToPay)}`;
 
-  const emptyBoth = useMemo(
-    () => !loadingRes && !loadingChk && reservas.length === 0 && checks.length === 0,
-    [loadingRes, loadingChk, reservas.length, checks.length]
+      const subtitle = [
+        c?.address || '—',
+        `${fechaDDMMYYYY(c?.fecha)} · ${c?.hora || '—'}`,
+        lastLine,
+      ].join('\n');
+
+      return {
+        _k: `chk_${c.id}`,
+        kind: 'check',
+        createdAtMs: getCreatedAtMs(c),
+        estado,
+        title,
+        subtitle,
+      };
+    });
+
+    // ordenado por createdAt desc
+    const all = [...resMapped, ...chkMapped].sort((a, b) => b.createdAtMs - a.createdAtMs);
+    return all;
+  }, [reservas, checks]);
+
+  const emptyAll = useMemo(
+    () => !loadingRes && !loadingChk && combined.length === 0,
+    [loadingRes, loadingChk, combined.length]
   );
 
   // Loader inicial (auth o queries)
@@ -215,37 +263,30 @@ export default function MyBookingsScreen() {
     );
   }
 
+  const renderUnified = ({ item }) => {
+    const estado = item.estado; // 'pending' | 'approved' | 'rejected'
+    let badge = '—', color = '#eee';
+    if (estado === 'approved') { badge = 'CONFIRMADA'; color = approvedColor; }
+    else if (estado === 'pending') { badge = 'PENDIENTE'; color = pendingColor; }
+    else if (estado === 'rejected') { badge = 'CANCELADA'; color = rejectedColor; }
+
+    return <Row title={item.title} subtitle={item.subtitle} badge={badge} badgeColor={color} />;
+  };
+
   return (
     <View style={{ flex: 1, padding: 12, backgroundColor: '#fff' }}>
-      {reservas.length > 0 && (
-        <>
-          <SectionTitle>Reservas confirmadas</SectionTitle>
-          <FlatList
-            data={reservas}
-            keyExtractor={(it) => it.id}
-            renderItem={renderReserva}
-            ItemSeparatorComponent={() => <View style={{ height: 8 }} />}
-            contentContainerStyle={{ paddingBottom: Platform.select({ ios: 24, android: 32 }) }}
-            onEndReachedThreshold={0.4}
-          />
-        </>
-      )}
+      <SectionTitle>Mis reservas</SectionTitle>
 
-      {checks.length > 0 && (
-        <>
-          <SectionTitle>Solicitudes por transferencia</SectionTitle>
-          <FlatList
-            data={checks}
-            keyExtractor={(it) => it.id}
-            renderItem={renderCheck}
-            ItemSeparatorComponent={() => <View style={{ height: 8 }} />}
-            contentContainerStyle={{ paddingBottom: Platform.select({ ios: 24, android: 32 }) }}
-            onEndReachedThreshold={0.4}
-          />
-        </>
-      )}
+      <FlatList
+        data={combined}
+        keyExtractor={(it) => it._k}
+        renderItem={renderUnified}
+        ItemSeparatorComponent={() => <View style={{ height: 8 }} />}
+        contentContainerStyle={{ paddingBottom: Platform.select({ ios: 24, android: 32 }) }}
+        onEndReachedThreshold={0.4}
+      />
 
-      {emptyBoth && (
+      {emptyAll && (
         <View style={styles.center}>
           <Text style={{ fontWeight: '800' }}>Todavía no tenés reservas</Text>
           <Text style={{ color: '#666', marginTop: 6 }}>

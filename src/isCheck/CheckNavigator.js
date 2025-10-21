@@ -1,3 +1,4 @@
+// src/isCheck/CheckNavigator.js
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { getAuth, signOut } from 'firebase/auth';
 import {
@@ -8,10 +9,10 @@ import {
   onSnapshot,
   orderBy,
   query,
+  runTransaction,
   serverTimestamp,
-  setDoc,
   updateDoc,
-  where,
+  where
 } from 'firebase/firestore';
 import { useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import {
@@ -92,6 +93,15 @@ const openWhatsAppMessage = ({ phone, text }) => {
   });
 };
 
+// 🔢 comisión por item (8% del total con piso $3000; siempre sobre total)
+const commissionFor = (it) => {
+  const total = Number(
+    (it?.breakdown?.totalCancha ?? it?.price ?? it?.priceNum ?? 0)
+  ) || 0;
+  const pct = Math.round(total * 0.08);
+  return Math.max(pct, 3000);
+};
+
 /* =========================
    LISTA PRINCIPAL (isCheck)
    ========================= */
@@ -101,7 +111,7 @@ function CheckHomeScreen({ navigation }) {
   const [loading, setLoading] = useState(true);
 
   // Filtros
-  const [selectedDate, setSelectedDate] = useState(todayStr()); // por defecto hoy
+  const [selectedDate, setSelectedDate] = useState(null); // por defecto 'todas' Y NO 'HOY'
   const [statusFilter, setStatusFilter] = useState('all'); // 'all' | 'pending' | 'approved' | 'rejected'
 
   // Botón "Salir"
@@ -154,6 +164,39 @@ function CheckHomeScreen({ navigation }) {
     });
   }, [itemsRaw, selectedDate, statusFilter]);
 
+  // 🧮 Resumen del día (suma comisión de APROBADAS del día seleccionado)
+  const dayApprovedCommission = useMemo(() => {
+    if (!selectedDate) return 0;
+    const arr = itemsRaw.filter(
+      (x) => x?.fecha === selectedDate && String(x?.estado) === 'approved'
+    );
+    return arr.reduce((acc, it) => acc + commissionFor(it), 0);
+  }, [itemsRaw, selectedDate]);
+
+  // 📚 Lista agrupada por fecha si se muestran "Todas" (se inyectan headers)
+  const listData = useMemo(() => {
+    if (selectedDate) return items;
+
+    // Agrupar por fecha
+    const by = {};
+    for (const it of items) {
+      const f = it?.fecha || '—';
+      if (!by[f]) by[f] = [];
+      by[f].push(it);
+    }
+    const fechas = Object.keys(by).sort((a, b) => b.localeCompare(a)); // desc
+
+    const out = [];
+    for (const f of fechas) {
+      const approvedSum = by[f]
+        .filter((x) => String(x?.estado) === 'approved')
+        .reduce((acc, x) => acc + commissionFor(x), 0);
+      out.push({ _header: true, id: `h-${f}`, fecha: f, total: approvedSum });
+      out.push(...by[f]);
+    }
+    return out;
+  }, [items, selectedDate]);
+
   const confirmDelete = async (id) => {
     Alert.alert(
       'Eliminar solicitud',
@@ -176,6 +219,20 @@ function CheckHomeScreen({ navigation }) {
   };
 
   const renderItem = ({ item }) => {
+    // Encabezado de grupo (solo cuando se muestran "Todas")
+    if (item?._header) {
+      const [y, m, d] = String(item.fecha || '').split('-');
+      const fechaBonita = d && m && y ? `${d}/${m}/${y}` : (item.fecha || '—');
+      return (
+        <View style={styles.groupHeader}>
+          <Text style={styles.groupHeaderDate}>{fechaBonita}</Text>
+          <Text style={styles.groupHeaderTotal}>
+            Comisión (aprobadas): <Text style={{ fontWeight: '900' }}>{money(item.total)}</Text>
+          </Text>
+        </View>
+      );
+    }
+
     const estado = String(item?.estado || 'pending');
     return (
       <Pressable
@@ -226,7 +283,7 @@ function CheckHomeScreen({ navigation }) {
     return (
       <View style={styles.filterRow}>
         <TouchableOpacity
-          onPress={() => setSelectedDate(addDaysStr(selectedDate, -1))}
+          onPress={() => setSelectedDate(addDaysStr(selectedDate || todayStr(), -1))}
           style={[styles.chip, { paddingHorizontal: 10 }]}
         >
           <Text style={styles.chipTxt}>{'‹'}</Text>
@@ -239,7 +296,7 @@ function CheckHomeScreen({ navigation }) {
         </View>
 
         <TouchableOpacity
-          onPress={() => setSelectedDate(addDaysStr(selectedDate, +1))}
+          onPress={() => setSelectedDate(addDaysStr(selectedDate || todayStr(), +1))}
           style={[styles.chip, { paddingHorizontal: 10 }]}
         >
           <Text style={styles.chipTxt}>{'›'}</Text>
@@ -301,9 +358,17 @@ function CheckHomeScreen({ navigation }) {
       <FiltroFecha />
       <FiltroEstado />
 
+      {/* Resumen del día cuando hay fecha seleccionada */}
+      {!!selectedDate && (
+        <View style={styles.summaryBox}>
+          <Text style={styles.summaryTitle}>Comisión del día (aprobadas)</Text>
+          <Text style={styles.summaryAmount}>{money(dayApprovedCommission)}</Text>
+        </View>
+      )}
+
       <FlatList
-        data={items}
-        keyExtractor={(it) => it.id}
+        data={listData}
+        keyExtractor={(it) => it?.id || Math.random().toString(36).slice(2)}
         renderItem={renderItem}
         ItemSeparatorComponent={() => <View style={{ height: 10 }} />}
         ListEmptyComponent={<Text>No hay solicitudes.</Text>}
@@ -364,11 +429,28 @@ function CheckDetailScreen({ route = { params: {} }, navigation }) {
     return `${it.fecha}|${tipoOut}|${hora}`;
   }, [it?.fecha, it?.hora, tipoOut]);
 
+  // === Escucha de disponibilidad en tiempo real ===
+  const [slotOcupado, setSlotOcupado] = useState(false);
+  useEffect(() => {
+    if (!it?.complejoId || !reservaKey) {
+      setSlotOcupado(false);
+      return;
+    }
+    const ref = doc(db, 'complejos', String(it.complejoId), 'reservas', reservaKey);
+    const off = onSnapshot(ref, (snap) => {
+      if (!snap.exists()) { setSlotOcupado(false); return; }
+      const data = snap.data() || {};
+      // Consideramos “ocupado” cuando NO está cancelada
+      setSlotOcupado(String(data?.estado || 'confirmada') !== 'cancelada');
+    });
+    return () => off();
+  }, [it?.complejoId, reservaKey]);
+
   // --- WhatsApp templates ---
   const buildWhatsMsg = (kind = 'confirm', data = it) => {
     const nombre = data?.createdByName || 'Hola';
     const complejo = data?.complejoName || 'el complejo';
-    const fecha = data?.fecha || '—';
+    const thefecha = data?.fecha || '—';
     const hora = normalizeHour(data?.hora) || '—';
     const tipo = data?.tipo ? `F${data?.tipo}` : '—';
     const monto = money(data?.monto || data?.breakdown?.totalCancha || 0);
@@ -377,7 +459,7 @@ function CheckDetailScreen({ route = { params: {} }, navigation }) {
       return (
         `${nombre}, tu reserva fue *CANCELADA*. ❌\n\n` +
         `*${complejo}* — ${tipo}\n` +
-        `Día: ${fecha}\n` +
+        `Día: ${thefecha}\n` +
         `Hora: ${hora}\n` +
         `Importe: ${monto}\n\n` +
         `Ante cualquier duda, escribinos por acá.`
@@ -387,14 +469,14 @@ function CheckDetailScreen({ route = { params: {} }, navigation }) {
     return (
       `${nombre}, ¡tu reserva fue *CONFIRMADA*! ✅\n\n` +
       `*${complejo}* — ${tipo}\n` +
-      `Día: ${fecha}\n` +
+      `Día: ${thefecha}\n` +
       `Hora: ${hora}\n` +
       `Importe: ${monto}\n\n` +
       `¡Gracias por reservar!`
     );
   };
 
-  // Crear reserva y aprobar
+  // Crear reserva y aprobar (con transacción anti-doble)
   const createReservaAndApprove = async () => {
     if (!it?.complejoId) throw new Error('Falta complejoId en el check');
     if (!reservaKey) throw new Error('No se pudo armar la key de la reserva');
@@ -429,11 +511,20 @@ function CheckDetailScreen({ route = { params: {} }, navigation }) {
       reservaData.price = totalCancha;
     }
 
-    await setDoc(
-      doc(db, 'complejos', String(it.complejoId), 'reservas', reservaKey),
-      reservaData,
-      { merge: true }
-    );
+    const refReserva = doc(db, 'complejos', String(it.complejoId), 'reservas', reservaKey);
+
+    // Transacción: si existe y no está cancelada -> fallo
+    await runTransaction(db, async (tx) => {
+      const snap = await tx.get(refReserva);
+      if (snap.exists()) {
+        const data = snap.data() || {};
+        const ocupada = String(data?.estado || 'confirmada') !== 'cancelada';
+        if (ocupada) {
+          throw new Error('SIN_DISPONIBILIDAD');
+        }
+      }
+      tx.set(refReserva, reservaData, { merge: true });
+    });
 
     await updateDoc(doc(db, 'checks', id), {
       estado: 'approved',
@@ -443,11 +534,27 @@ function CheckDetailScreen({ route = { params: {} }, navigation }) {
   };
 
   const approve = async () => {
+    // Chequeo rápido con el snapshot en vivo (UX), y de todos modos la transacción protege en backend.
+    if (slotOcupado) {
+      Alert.alert(
+        'Sin disponibilidad',
+        'Ya existe una reserva aprobada para este horario y cancha.'
+      );
+      return;
+    }
+
     try {
       await createReservaAndApprove();
       Alert.alert('Listo', 'Reserva confirmada y solicitud aprobada');
       navigation.goBack();
     } catch (e) {
+      if (String(e?.message) === 'SIN_DISPONIBILIDAD') {
+        Alert.alert(
+          'Sin disponibilidad',
+          'Ya existe una reserva aprobada para este horario y cancha.'
+        );
+        return;
+      }
       Alert.alert('Error', String(e?.message || e));
     }
   };
@@ -541,6 +648,15 @@ function CheckDetailScreen({ route = { params: {} }, navigation }) {
           {estado === 'pending' ? 'PENDIENTE' : estado === 'approved' ? 'APROBADA' : 'RECHAZADA'}
         </Text>
       </View>
+
+      {/* Aviso visual opcional de disponibilidad */}
+      {slotOcupado && (
+        <View style={[styles.summaryBox, { backgroundColor: '#fff3f3', borderColor: '#f2dede' }]}>
+          <Text style={[styles.summaryTitle, { color: '#a40000' }]}>
+            Atención: este horario ya está sin cupos.
+          </Text>
+        </View>
+      )}
 
       <View style={styles.card}>
         <Text style={styles.h}>Reserva</Text>
@@ -677,6 +793,32 @@ const styles = StyleSheet.create({
   },
   chipTxt: { color: '#fff', fontWeight: '800', fontSize: 12 },
   chipTxtActive: { color: '#fff' },
+
+  // Encabezado de grupo (cuando se muestran "Todas")
+  groupHeader: {
+    paddingVertical: 6,
+    paddingHorizontal: 10,
+    backgroundColor: '#f7faf9',
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#eef3f1',
+    marginBottom: 6,
+  },
+  groupHeaderDate: { fontWeight: '900', color: '#183556' },
+  groupHeaderTotal: { color: '#183556', marginTop: 2 },
+
+  // Resumen del día (cuando hay fecha seleccionada)
+  summaryBox: {
+    backgroundColor: '#f7faf9',
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#eef3f1',
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    marginBottom: 10,
+  },
+  summaryTitle: { color: '#183556', fontWeight: '800' },
+  summaryAmount: { color: '#183556', fontWeight: '900', marginTop: 4 },
 
   card: {
     backgroundColor: '#fff',
