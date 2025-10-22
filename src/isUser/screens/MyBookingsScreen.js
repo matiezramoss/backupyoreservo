@@ -1,7 +1,8 @@
 // src/isUser/screens/MyBookingsScreen.js
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { collection, collectionGroup, onSnapshot, orderBy, query, where } from 'firebase/firestore';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, FlatList, Platform, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, FlatList, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useAuth } from '../../context/AuthProvider';
 import { db } from '../../services/firebase';
 
@@ -13,18 +14,27 @@ function SectionTitle({ children }) {
   );
 }
 
-function Row({ title, subtitle, badge, badgeColor }) {
+function Row({ title, subtitle, badge, badgeColor, onClose }) {
   return (
-    <View style={styles.row}>
-      <View style={{ flex: 1 }}>
-        <Text style={styles.title} numberOfLines={1}>{title}</Text>
-        {!!subtitle && <Text style={styles.subtitle} numberOfLines={3}>{subtitle}</Text>}
-      </View>
-      {!!badge && (
-        <View style={[styles.badge, { backgroundColor: badgeColor || '#eee' }]}>
-          <Text style={styles.badgeTxt}>{badge}</Text>
-        </View>
+    <View style={styles.rowContainer}>
+      {/* botón cerrar */}
+      {!!onClose && (
+        <Pressable onPress={onClose} hitSlop={10} style={styles.closeBtn}>
+          <Text style={styles.closeTxt}>×</Text>
+        </Pressable>
       )}
+
+      <View style={styles.row}>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.title} numberOfLines={1}>{title}</Text>
+          {!!subtitle && <Text style={styles.subtitle} numberOfLines={3}>{subtitle}</Text>}
+        </View>
+        {!!badge && (
+          <View style={[styles.badge, { backgroundColor: badgeColor || '#eee' }]}>
+            <Text style={styles.badgeTxt}>{badge}</Text>
+          </View>
+        )}
+      </View>
     </View>
   );
 }
@@ -34,7 +44,6 @@ const fmtMonto = (n) => `$${Number(n || 0).toLocaleString('es-AR')}`;
 
 const fechaDDMMYYYY = (raw) => {
   if (!raw) return '—';
-  // si viene en formato YYYY-MM-DD, formateamos directo
   if (typeof raw === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(raw)) {
     const [y, m, d] = raw.split('-');
     return `${d}/${m}/${y}`;
@@ -55,7 +64,7 @@ const fechaDDMMYYYY = (raw) => {
 // - seña: 20% del total + comisión
 // - total: total + comisión
 function computeMontoToPay(item) {
-  const total = Number(item?.breakdown?.totalCancha || item?.priceNum || 0);
+  const total = Number(item?.breakdown?.totalCancha || item?.priceNum || item?.price || 0);
   if (!total || Number.isNaN(total)) return 0;
 
   const comision = Math.max(Math.round(total * 0.08), 3000);
@@ -80,6 +89,8 @@ const getCreatedAtMs = (it) => {
   return 0;
 };
 
+const HIDDEN_KEY = '@mybookings.hidden.ids';
+
 export default function MyBookingsScreen() {
   const { user, initializing } = useAuth();
   const [loadingRes, setLoadingRes] = useState(true);
@@ -87,10 +98,29 @@ export default function MyBookingsScreen() {
   const [reservas, setReservas] = useState([]); // confirmadas reales
   const [checks, setChecks] = useState([]);     // solicitudes por transferencia
 
+  const [hiddenIds, setHiddenIds] = useState(new Set());
+
   const unsubResRef = useRef(null);
   const unsubChkRef = useRef(null);
 
   const ready = !!user?.uid && !initializing;
+
+  // cargar ocultos desde storage
+  useEffect(() => {
+    (async () => {
+      try {
+        const raw = await AsyncStorage.getItem(HIDDEN_KEY);
+        if (raw) setHiddenIds(new Set(JSON.parse(raw)));
+      } catch {}
+    })();
+  }, []);
+
+  const hideCard = async (_k) => {
+    const next = new Set(hiddenIds);
+    next.add(_k);
+    setHiddenIds(next);
+    try { await AsyncStorage.setItem(HIDDEN_KEY, JSON.stringify([...next])); } catch {}
+  };
 
   // === RESERVAS (collectionGroup) ===
   useEffect(() => {
@@ -183,7 +213,7 @@ export default function MyBookingsScreen() {
   const rejectedColor = '#F4A7A7'; // rojo suave
 
   // 🔁 Unificamos en una sola lista normalizada
-  const combined = useMemo(() => {
+  const combinedRaw = useMemo(() => {
     const resMapped = (reservas || []).map((r) => {
       const estadoRaw = String(r?.estado || '').toLowerCase();
       const estado =
@@ -191,16 +221,20 @@ export default function MyBookingsScreen() {
         estadoRaw === 'cancelada' || estadoRaw === 'rejected' ? 'rejected' :
         'pending';
 
-      const title = `${r?.complejoNombre || r?.complejoName || 'Reserva'} — F${r?.tipo ?? '—'}`;
+      const tipoTxt = r?.tipo != null ? `F${r.tipo}` : 'F—';
+      const title = `${r?.complejoNombre || r?.complejoName || 'Reserva'} — ${tipoTxt}`;
+
       const subtitleLines = [
         r?.address || '—',
         `${fechaDDMMYYYY(r?.fecha)} · ${r?.hora || '—'}`,
       ];
 
-      // si hay pago aprobado con amount_total, mostramos “Pagado: $X”
-      const paid = Number(r?.pago?.amount_total || 0);
+      const paid = Number(r?.pago?.amount_total || r?.pago?.amount || 0);
       if (paid > 0) {
         subtitleLines.push(`Pagado: ${fmtMonto(paid)}`);
+      } else {
+        const toPay = computeMontoToPay(r);
+        if (toPay > 0) subtitleLines.push(`A pagar: ${fmtMonto(toPay)}`);
       }
 
       return {
@@ -220,10 +254,10 @@ export default function MyBookingsScreen() {
         estadoRaw === 'rejected' ? 'rejected' :
         'pending';
 
-      const title = `${c?.complejoName || 'Solicitud'} — F${c?.tipo ?? '—'}`;
+      const tipoTxt = c?.tipo != null ? `F${c.tipo}` : 'F—';
+      const title = `${c?.complejoName || 'Solicitud'} — ${tipoTxt}`;
 
       const montoToPay = computeMontoToPay(c);
-      // si está aprobado y ya tiene monto, lo mostramos como “Pagado”
       const isApproved = estado === 'approved';
       const lastLine = isApproved ? `Pagado: ${fmtMonto(montoToPay || c?.monto)}` : `A pagar: ${fmtMonto(montoToPay)}`;
 
@@ -248,6 +282,12 @@ export default function MyBookingsScreen() {
     return all;
   }, [reservas, checks]);
 
+  // aplico ocultos locales
+  const combined = useMemo(
+    () => combinedRaw.filter((x) => !hiddenIds.has(x._k)),
+    [combinedRaw, hiddenIds]
+  );
+
   const emptyAll = useMemo(
     () => !loadingRes && !loadingChk && combined.length === 0,
     [loadingRes, loadingChk, combined.length]
@@ -270,7 +310,15 @@ export default function MyBookingsScreen() {
     else if (estado === 'pending') { badge = 'PENDIENTE'; color = pendingColor; }
     else if (estado === 'rejected') { badge = 'CANCELADA'; color = rejectedColor; }
 
-    return <Row title={item.title} subtitle={item.subtitle} badge={badge} badgeColor={color} />;
+    return (
+      <Row
+        title={item.title}
+        subtitle={item.subtitle}
+        badge={badge}
+        badgeColor={color}
+        onClose={() => hideCard(item._k)}
+      />
+    );
   };
 
   return (
@@ -300,6 +348,23 @@ export default function MyBookingsScreen() {
 
 const styles = StyleSheet.create({
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: '#fff' },
+
+  rowContainer: {
+    position: 'relative',
+  },
+  closeBtn: {
+    position: 'absolute',
+    right: 8,
+    top: 4,
+    zIndex: 2,
+    padding: 6,
+  },
+  closeTxt: {
+    fontSize: 18,
+    fontWeight: '900',
+    color: '#b00020',
+  },
+
   row: {
     padding: 12,
     borderWidth: 1,
