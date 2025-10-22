@@ -31,7 +31,7 @@ export default function ResetPasswordScreen() {
       <TextInput
         value={email}
         onChangeText={setEmail}
-        placeholder="tu@email.com"
+        placeholder="yoreservo@gmail.com"
         style={styles.input}
         keyboardType="email-address"
         autoCapitalize="none"
@@ -39,6 +39,7 @@ export default function ResetPasswordScreen() {
         spellCheck={false}
         textContentType="emailAddress"
         autoComplete="email"
+        marginBottom={15}
       />
 
       <PrimaryButton

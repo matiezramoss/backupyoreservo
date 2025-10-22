@@ -12,8 +12,11 @@ import {
 } from 'react-native';
 
 import {
+  collection,
   doc,
   onSnapshot,
+  orderBy,
+  query,
 } from 'firebase/firestore';
 import { findMyAdminComplejoId } from '../../services/adminScope';
 import { db } from '../../services/firebase';
@@ -35,28 +38,43 @@ const currency = (n) =>
 const screenW = Dimensions.get('window').width;
 
 /**
- * Espera en Firestore:
- *  complejos/{complexId}/liquidaciones/daily  (DOC, no collection)
- *  {
- *    days: {
- *      "YYYY-MM-DD": {
- *        total: number,          // total acreditado ese día (sin tu comisión)
- *        countFull: number,      // cantidad pagos totales
- *        countDeposit: number,   // cantidad pagos con seña
- *        sumFull: number,        // suma $ de pagos totales
- *        sumDeposit: number      // suma $ de señas
- *      },
- *      ...
+ * Compatibilidad de fuentes de datos:
+ *
+ * A) DOC:  complejos/{complexId}/liquidaciones/daily
+ *    {
+ *      days: {
+ *        "YYYY-MM-DD": {
+ *          total: number,          // total acreditado ese día (sin tu comisión)
+ *          countFull: number,      // cantidad pagos totales
+ *          countDeposit: number,   // cantidad pagos con seña
+ *          sumFull: number,        // suma $ de pagos totales
+ *          sumDeposit: number      // suma $ de señas
+ *        },
+ *        ...
+ *      }
  *    }
- *  }
+ *
+ * B) COLECCIÓN: liquidaciones/{complexId}/days/{YYYY-MM-DD}
+ *    {
+ *      count_total, count_full, count_deposit,
+ *      sum_total_charged, sum_commission, sum_base_fraction, sum_net_to_complex, ...
+ *    }
+ *    → Usamos:
+ *      total = sum_net_to_complex
+ *      countFull = count_full
+ *      countDeposit = count_deposit
  */
 export default function AdminLiquidacionesByDayScreen() {
   const navigation = useNavigation();
   const route = useRoute();
 
   const [complexId, setComplexId] = useState(route?.params?.complexId || null);
-  const [loading, setLoading] = useState(true);
-  const [daysMap, setDaysMap] = useState({}); // { "YYYY-MM-DD": {...} }
+  const [loadingDoc, setLoadingDoc] = useState(true);
+  const [loadingCol, setLoadingCol] = useState(true);
+
+  // Estados internos
+  const [daysMapDoc, setDaysMapDoc] = useState({}); // desde el DOC daily
+  const [rowsCol, setRowsCol] = useState([]);        // desde la COLECCIÓN days (ya normalizado)
 
   // Resolver complexId si no vino por params
   useEffect(() => {
@@ -70,26 +88,58 @@ export default function AdminLiquidacionesByDayScreen() {
     return () => { alive = false; };
   }, [complexId]);
 
-  // Suscripción al doc daily
+  // Suscripción al DOC daily (A)
   useEffect(() => {
     if (!complexId) return;
-    setLoading(true);
-    const ref = doc(db, 'complejos', String(complexId), 'liquidaciones', 'daily'); // ✅ DOC
+    setLoadingDoc(true);
+    const ref = doc(db, 'complejos', String(complexId), 'liquidaciones', 'daily');
     const off = onSnapshot(
       ref,
       (snap) => {
         const data = snap.data() || {};
-        setDaysMap(data.days || {});
-        setLoading(false);
+        setDaysMapDoc(data.days || {});
+        setLoadingDoc(false);
       },
-      () => setLoading(false)
+      () => setLoadingDoc(false)
     );
     return off;
   }, [complexId]);
 
-  // Array ordenado (desc) de días
-  const rows = useMemo(() => {
-    const arr = Object.entries(daysMap).map(([day, v]) => ({
+  // Suscripción a la COLECCIÓN days (B)
+  useEffect(() => {
+    if (!complexId) return;
+    setLoadingCol(true);
+    const qref = query(
+      collection(db, 'liquidaciones', String(complexId), 'days'),
+      orderBy('fecha', 'desc')
+    );
+    const off = onSnapshot(
+      qref,
+      (snap) => {
+        const arr = snap.docs.map((d) => {
+          const v = d.data() || {};
+          const day = String(v?.fecha || d.id);
+          return {
+            day,
+            total: Number(v?.sum_net_to_complex || 0),
+            countFull: Number(v?.count_full || 0),
+            countDeposit: Number(v?.count_deposit || 0),
+            // opcionales, hoy no los usamos en la UI
+            sumFull: Number(v?.sum_full || 0),
+            sumDeposit: Number(v?.sum_deposit || 0),
+          };
+        });
+        setRowsCol(arr);
+        setLoadingCol(false);
+      },
+      () => setLoadingCol(false)
+    );
+    return off;
+  }, [complexId]);
+
+  // Normalizar los datos del DOC daily (A) a filas
+  const rowsDoc = useMemo(() => {
+    const arr = Object.entries(daysMapDoc).map(([day, v]) => ({
       day,
       total: Number(v?.total || 0),
       countFull: Number(v?.countFull || 0),
@@ -98,7 +148,17 @@ export default function AdminLiquidacionesByDayScreen() {
       sumDeposit: Number(v?.sumDeposit || 0),
     }));
     return arr.sort((a, b) => b.day.localeCompare(a.day));
-  }, [daysMap]);
+  }, [daysMapDoc]);
+
+  // Fuente efectiva:
+  // - Si la colección days (B) trae algo, se usa B (prioridad)
+  // - Si no, se usa A (DOC daily)
+  const rows = useMemo(() => {
+    if (rowsCol && rowsCol.length > 0) return rowsCol;
+    return rowsDoc;
+  }, [rowsCol, rowsDoc]);
+
+  const loading = loadingCol && loadingDoc;
 
   // KPIs
   const kpis = useMemo(() => {
@@ -125,7 +185,7 @@ export default function AdminLiquidacionesByDayScreen() {
     const last = rows.slice(0, 16).reverse(); // asc para que el gráfico vaya de izq a der
     return last.map((r) => ({
       x: r.day,               // etiqueta original (YYYY-MM-DD)
-      xLabel: r.day.slice(5), // MM-DD para que no se amontone
+      xLabel: r.day.slice(5), // MM-DD
       y: Number(r.total || 0),
     }));
   }, [rows]);
